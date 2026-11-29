@@ -25,9 +25,23 @@ function Write-Erreur($message) { Write-Host $message -ForegroundColor Red }
 
 function Get-ServeursVite {
   # Serveurs Vite de ce projet uniquement (on ne touche pas aux autres projets ni à vitest).
+  # 1) Ligne de commande contenant le chemin complet du projet (lancement par ce script ou npm run dev).
+  # 2) PID inscrit dans le verrou que Vite lui-même consulte (node_modules\.vite\lock\*.json) :
+  #    couvre un serveur lancé avec un chemin relatif ou depuis un autre outil.
   $motif = [regex]::Escape($racine) + '\\node_modules\\.*vite[\\/]bin[\\/]vite\.js'
+  $pidsVerrou = @()
+  $dossierVerrou = Join-Path $racine "node_modules\.vite\lock"
+  if (Test-Path -LiteralPath $dossierVerrou) {
+    foreach ($f in Get-ChildItem -LiteralPath $dossierVerrou -Filter *.json -ErrorAction SilentlyContinue) {
+      try {
+        $v = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json
+        if ($v.command -in "dev", "preview" -and $v.pid) { $pidsVerrou += [int]$v.pid }
+      } catch {}
+    }
+  }
+  # Seulement des processus node.exe : un PID réutilisé par un autre programme n'est jamais arrêté.
   Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" |
-    Where-Object { $_.CommandLine -and $_.CommandLine -match $motif }
+    Where-Object { ($_.CommandLine -and $_.CommandLine -match $motif) -or ($pidsVerrou -contains $_.ProcessId) }
 }
 
 function Stop-ServeursVite {
