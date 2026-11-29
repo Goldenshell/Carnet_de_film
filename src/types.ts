@@ -20,6 +20,20 @@ export interface FilmDetails extends FilmResume {
   dureeMin?: number;
 }
 
+/** Un mot-clé ou un réalisateur TMDB. */
+export interface Etiquette {
+  id: number;
+  nom: string;
+}
+
+/** V3 : mots-clés et réalisateurs d'un film du carnet, mis en cache pour le profil de goûts. */
+export interface Caracteristiques {
+  filmId: number;
+  motsCles: Etiquette[];
+  realisateurs: Etiquette[];
+  majLe: number;
+}
+
 export interface EntreeCarnet {
   filmId: number;
   statut: Statut;

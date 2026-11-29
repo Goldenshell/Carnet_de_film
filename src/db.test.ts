@@ -5,6 +5,7 @@ import {
   ajouterVus,
   basculerStatut,
   CarnetDB,
+  enregistrerCaracteristiques,
   exporterJson,
   importerJson,
   noter,
@@ -135,5 +136,31 @@ describe("V2", () => {
     await noter(42, 4, base);
     await poserStatut(film, "envie", base);
     expect(await base.entrees.get(42)).not.toHaveProperty("note");
+  });
+});
+
+describe("V3", () => {
+  it("garde carnet et réglages lors du passage de la base v2 à la v3", async () => {
+    const nom = `migration3-${Math.random()}`;
+    const v2 = new Dexie(nom);
+    v2.version(2).stores({ entrees: "filmId, statut, majLe", reglages: "cle" });
+    await v2.table("entrees").put({ filmId: 42, statut: "vu", note: 5, majLe: 1, film });
+    await v2.table("reglages").put({ cle: REGLAGE_DEMARRAGE, valeur: true });
+    v2.close();
+
+    const v3 = new CarnetDB(nom);
+    expect(await v3.entrees.get(42)).toMatchObject({ statut: "vu", note: 5 });
+    expect((await v3.reglages.get(REGLAGE_DEMARRAGE))?.valeur).toBe(true);
+    await enregistrerCaracteristiques({ filmId: 42, motsCles: [{ id: 1, nom: "jazz" }], realisateurs: [], majLe: 2 }, v3);
+    expect((await v3.caracteristiques.get(42))?.motsCles).toHaveLength(1);
+    await v3.delete();
+  });
+
+  it("la sauvegarde JSON ne contient que le carnet, pas le cache", async () => {
+    await basculerStatut(film, "vu", base);
+    await enregistrerCaracteristiques({ filmId: 42, motsCles: [], realisateurs: [{ id: 3, nom: "Damien Chazelle" }], majLe: 2 }, base);
+    const json = await exporterJson(base);
+    expect(json).not.toContain("Chazelle");
+    expect(JSON.parse(json).entrees).toHaveLength(1);
   });
 });

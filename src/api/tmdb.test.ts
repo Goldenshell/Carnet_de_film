@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { chargerPage, urlAffiche, versFilm } from "./tmdb";
-import { rechercherDemo } from "./demo";
+import { caracteristiquesFilm, chargerLotPourToi, chargerPage, urlAffiche, versCaracteristiques, versFilm } from "./tmdb";
+import { CARACTERISTIQUES_DEMO, FILMS_DEMO, RECOMMANDATIONS_DEMO, rechercherDemo } from "./demo";
+import { construireProfil } from "../logic/gouts";
+import type { EntreeCarnet } from "../types";
 
 describe("versFilm", () => {
   it("convertit un résultat de recherche TMDB", () => {
@@ -65,5 +67,68 @@ describe("mode démo", () => {
     expect(romance.films.length).toBeGreaterThan(0);
     expect(romance.films.every((f) => f.genreIds.includes(10749))).toBe(true);
     expect((await chargerPage({ type: "recherche", requete: "amelie" }, 1)).films.map((f) => f.id)).toEqual([-4]);
+  });
+});
+
+describe("V3 : caractéristiques", () => {
+  it("garde les mots-clés et les seuls réalisateurs, sans doublons", () => {
+    const c = versCaracteristiques(
+      1726,
+      {
+        keywords: { keywords: [{ id: 9715, name: "superhero" }, { id: 9715, name: "superhero" }] },
+        credits: {
+          crew: [
+            { id: 15277, name: "Jon Favreau", job: "Director" },
+            { id: 15277, name: "Jon Favreau", job: "Executive Producer" },
+            { id: 99, name: "Quelqu'un", job: "Screenplay" },
+          ],
+        },
+      },
+      5,
+    );
+    expect(c).toEqual({ filmId: 1726, motsCles: [{ id: 9715, nom: "superhero" }], realisateurs: [{ id: 15277, nom: "Jon Favreau" }], majLe: 5 });
+  });
+
+  it("supporte une réponse sans mots-clés ni équipe", () => {
+    expect(versCaracteristiques(1, {}, 0)).toMatchObject({ motsCles: [], realisateurs: [] });
+  });
+
+  it("les données de démo couvrent les 8 films et ne recommandent que des films de démo", async () => {
+    const ids = new Set(FILMS_DEMO.map((f) => f.id));
+    for (const f of FILMS_DEMO) {
+      expect(CARACTERISTIQUES_DEMO[f.id]?.realisateurs.length).toBeGreaterThan(0);
+      expect(RECOMMANDATIONS_DEMO[f.id]?.every((id) => ids.has(id) && id !== f.id)).toBe(true);
+    }
+    expect((await caracteristiquesFilm(-5)).realisateurs[0]?.nom).toBe("Richard Curtis");
+  });
+});
+
+describe("V3 : Pour toi en démo", () => {
+  const vu = (i: number): EntreeCarnet => {
+    const film = FILMS_DEMO[i]!;
+    return { filmId: film.id, statut: "vu", note: 5, majLe: i, film };
+  };
+
+  it("propose des films expliqués, lot par lot, jusqu'à épuiser le plan", async () => {
+    const entrees = [vu(0), vu(4), vu(7)];
+    const caracs = new Map(await Promise.all(entrees.map(async (e) => [e.filmId, await caracteristiquesFilm(e.filmId)] as const)));
+    const profil = construireProfil(entrees, caracs);
+    const faites = new Set<string>();
+    const noms = new Map([[10749, "Romance"]]);
+
+    const premier = await chargerLotPourToi(profil, faites, noms);
+    expect(premier.lot).toHaveLength(3);
+    expect(premier.reste).toBe(true);
+    expect(premier.suggestions.length).toBeGreaterThan(0);
+    expect(premier.suggestions[0]?.explication).toMatch(/^Parce que tu as aimé /);
+
+    let n = 0;
+    for (let r = premier; r.reste; n++) {
+      r.lot.forEach((c) => faites.add(c));
+      r = await chargerLotPourToi(profil, faites, noms);
+      expect(n).toBeLessThan(10);
+      if (!r.reste) r.lot.forEach((c) => faites.add(c));
+    }
+    expect((await chargerLotPourToi(profil, faites, noms)).lot).toEqual([]);
   });
 });

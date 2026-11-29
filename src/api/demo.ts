@@ -79,3 +79,38 @@ export function rechercherDemo(requete: string): FilmDetails[] {
     (f) => normaliser(f.titre).includes(q) || normaliser(f.titreOriginal ?? "").includes(q),
   );
 }
+
+/**
+ * V3 : mots-clés et réalisateurs des films de démo, pour faire tourner « Pour toi » sans jeton.
+ * Ids négatifs, comme pour les films.
+ */
+const R = (id: number, nom: string) => ({ id, nom });
+const COMEDIE_ROMANTIQUE = R(-201, "romantic comedy");
+const COUP_DE_FOUDRE = R(-202, "love at first sight");
+const ADAPTATION = R(-203, "based on novel");
+const LONDRES = R(-204, "london");
+const CONVERSATION = R(-205, "conversation");
+const RICHARD_CURTIS = R(-101, "Richard Curtis");
+
+export const CARACTERISTIQUES_DEMO: Record<number, { motsCles: { id: number; nom: string }[]; realisateurs: { id: number; nom: string }[] }> = {
+  [-1]: { motsCles: [COMEDIE_ROMANTIQUE, COUP_DE_FOUDRE, LONDRES], realisateurs: [R(-102, "Roger Michell")] },
+  [-2]: { motsCles: [ADAPTATION], realisateurs: [R(-103, "Joe Wright")] },
+  [-3]: { motsCles: [R(-206, "musical"), R(-207, "jazz")], realisateurs: [R(-104, "Damien Chazelle")] },
+  [-4]: { motsCles: [COMEDIE_ROMANTIQUE, R(-208, "paris")], realisateurs: [R(-105, "Jean-Pierre Jeunet")] },
+  [-5]: { motsCles: [COMEDIE_ROMANTIQUE, LONDRES, R(-209, "time travel")], realisateurs: [RICHARD_CURTIS] },
+  [-6]: { motsCles: [COUP_DE_FOUDRE, CONVERSATION], realisateurs: [R(-106, "Richard Linklater")] },
+  [-7]: { motsCles: [ADAPTATION], realisateurs: [R(-107, "Nick Cassavetes")] },
+  [-8]: { motsCles: [COMEDIE_ROMANTIQUE, CONVERSATION], realisateurs: [R(-108, "Rob Reiner")] },
+};
+
+/** V3 : « films similaires » de démo, à la manière de /movie/{id}/recommendations. */
+export const RECOMMANDATIONS_DEMO: Record<number, number[]> = {
+  [-1]: [-5, -8, -4],
+  [-2]: [-7, -6],
+  [-3]: [-6, -4, -5],
+  [-4]: [-3, -1],
+  [-5]: [-1, -8, -3],
+  [-6]: [-8, -2, -3],
+  [-7]: [-2, -6],
+  [-8]: [-1, -6, -5],
+};

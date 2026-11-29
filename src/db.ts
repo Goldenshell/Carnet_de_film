@@ -1,17 +1,20 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { EntreeCarnet, FilmResume, Note, Reglage, Statut } from "./types";
+import type { Caracteristiques, EntreeCarnet, FilmResume, Note, Reglage, Statut } from "./types";
 import { basculer, lireImport, versExport } from "./logic/carnet";
 import { entreesDemarrage, REGLAGE_DEMARRAGE } from "./logic/tri";
 
 export class CarnetDB extends Dexie {
   entrees!: EntityTable<EntreeCarnet, "filmId">;
   reglages!: EntityTable<Reglage, "cle">;
+  caracteristiques!: EntityTable<Caracteristiques, "filmId">;
 
   constructor(nom = "carnet-de-film") {
     super(nom);
     this.version(1).stores({ entrees: "filmId, statut, majLe" });
     // V2 : ajout des réglages. Dexie garde les entrées existantes lors de la mise à jour.
     this.version(2).stores({ entrees: "filmId, statut, majLe", reglages: "cle" });
+    // V3 : cache des mots-clés et réalisateurs des films du carnet (profil de goûts). Hors sauvegarde JSON.
+    this.version(3).stores({ entrees: "filmId, statut, majLe", reglages: "cle", caracteristiques: "filmId" });
   }
 }
 
@@ -97,4 +100,9 @@ export async function validerDemarrage(films: FilmResume[], base: CarnetDB = db)
     await base.reglages.put({ cle: REGLAGE_DEMARRAGE, valeur: true });
     return n;
   });
+}
+
+/** V3 : met en cache les mots-clés et réalisateurs d'un film, récupérés sur TMDB. */
+export async function enregistrerCaracteristiques(c: Caracteristiques, base: CarnetDB = db) {
+  await base.caracteristiques.put(c);
 }

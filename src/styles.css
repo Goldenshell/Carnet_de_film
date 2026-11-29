@@ -145,6 +145,7 @@ a { color: var(--accent); }
 .carte-tri-corps { display: flex; flex-direction: column; min-width: 0; }
 .carte-tri-corps h3 { margin: 0; font-size: 1.4rem; line-height: 1.2; }
 .carte-tri-resume { color: var(--texte-doux); font-size: 0.95rem; margin: 0 0 1rem; }
+.explication { margin: 0 0 0.75rem; font-weight: 600; color: var(--accent, inherit); }
 .actions-tri { margin-top: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.5rem; }
 .actions-tri .statut { display: flex; align-items: center; gap: 0.4rem; padding: 0.65rem 0.8rem; font-size: 0.92rem; }
 .actions-tri .statut-vu:hover { border-color: var(--vu); }

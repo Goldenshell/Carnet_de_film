@@ -1,9 +1,9 @@
-# Carnet de films — Cahier des charges (V1 + V2)
+# Carnet de films — Cahier des charges (V1 + V2 + V3)
 
 ## Objectif
 Application web personnelle pour suivre ses films. Chaque film est une fiche avec trois statuts :
 **✅ Déjà vu** (avec note sur 5) · **💛 Ça me tente** · **🚫 Pas pour moi**.
-Les statuts servent aussi de base au futur moteur de recommandation (V3).
+Les statuts servent aussi de base au moteur de recommandation (V3).
 
 ## Stack imposée
 - TypeScript partout (mode `strict`)
@@ -47,9 +47,26 @@ Les statuts servent aussi de base au futur moteur de recommandation (V3).
    - Un film à la fois (affiche, titre, année, genres, résumé) et quatre actions : ✅ Déjà vu, 💛 Ça me tente, 🚫 Pas pour moi, ⏭ Passer.
    - Raccourcis clavier `1`, `2`, `3` et `0`, indiqués sur les boutons. Ils sont ignorés dans un champ, dans une liste déroulante, dans une fenêtre ouverte ou avec une touche de modification.
    - Les films déjà dans le carnet et ceux passés pendant la session ne sont pas proposés. « Passer » ne s'enregistre pas : le film peut revenir à la session suivante.
-   - Source au choix, comme dans Découvrir : une sélection ou un genre (Populaires par défaut). Aucune pondération par les goûts : c'est la V3.
+   - Source au choix, comme dans Découvrir : une sélection ou un genre. Depuis la V3, la source « ✨ Pour toi » s'ajoute et devient celle par défaut quand le carnet a assez de goûts (sinon Populaires).
    - Les pages suivantes se chargent toutes seules quand il reste peu de films. Si une page ne contient que des films déjà triés, on passe à la suivante (au plus 5 de suite). En fin de source, un message invite à choisir une autre liste.
    - Le dernier film trié reste affiché sous la carte avec « Annuler », qui remet l'entrée exactement comme avant et refait de ce film la carte courante. S'il a été marqué « Déjà vu », on peut le noter sans bloquer la carte suivante.
+
+## Fonctionnalités V3
+11. **Profil de goûts** (calculé à partir du carnet, jamais saisi)
+   - Poids d'un film : ✅ Déjà vu noté 5 → +2, 4 → +1, 3 → 0, 2 → −1, 1 → −2 ; Déjà vu sans note → +0,5 ; 💛 Ça me tente → +1 ; 🚫 Pas pour moi → −1,5. Un film à poids 0 ne compte pas.
+   - **Genres** : goût moyen par genre, tiré vers 0 quand peu de films le portent (somme des poids ÷ (nombre de films + 2)). Un genre fréquent mais tiède ne passe pas devant un genre adoré.
+   - **Réalisateurs et mots-clés** : somme des poids des films qui les portent. Ils ne servent qu'à partir de **2 films à poids positif**, et seulement si la somme est positive.
+   - Mots-clés et réalisateurs viennent de TMDB (`/movie/{id}?append_to_response=keywords,credits`). Ils sont récupérés en arrière-plan pour les films du carnet (les plus parlants d'abord, 60 au plus par visite de l'onglet, 3 à la fois) et gardés en cache dans la base. Un message discret indique l'analyse en cours. Un film en échec est ignoré pour la visite.
+   - Les noms de mots-clés TMDB sont en anglais : ils ne sont **jamais affichés**.
+12. **Source « ✨ Pour toi » dans l'onglet Trier**
+   - Elle est en tête de la liste des sources, et **choisie par défaut quand le carnet compte au moins 3 films à poids positif**. Si le carnet se remplit après l'ouverture de l'onglet (écran de démarrage), on y bascule une fois, tant que l'utilisateur n'a ni changé de source ni trié de film.
+   - Les suggestions viennent de **pistes** tirées du profil : recommandations TMDB d'un film aimé ou tentant (les 10 plus forts), films d'un réalisateur, d'un mot-clé (3 plus forts chacun), et genres préférés (3 au plus). Les pistes sont entremêlées : film, réalisateur, film, mot-clé, film, genre, puis on recommence.
+   - Chaque chargement interroge les **3 pistes suivantes** (page 1 de chacune). Le profil est relu à chaque chargement : ce qu'on vient de trier et l'analyse en cours comptent pour la suite. Une piste en échec est ignorée ; erreur (avec « Réessayer ») seulement si les 3 échouent.
+   - **Classement** au sein d'un lot : 2 × le goût moyen pour les genres du film, plus un bonus par piste qui l'a trouvé (film : 1 + 0,5 × poids du film d'origine, 3 au plus ; réalisateur : 1,5 ; mot-clé : 1 ; genre : 0). Un film trouvé par plusieurs pistes n'apparaît qu'une fois ; un score négatif est écarté. Les lots suivants s'ajoutent à la suite, sans reclasser les films déjà en file.
+   - **Explication** affichée sur la carte, d'après la meilleure piste : « Parce que tu as aimé X » ; sinon « Parce que tu aimes les films de N » ; sinon « Proche de X, qui te tente » ; sinon « Dans la même veine que X » (mot-clé, illustré par le film aimé qui le porte) ; sinon « Parce que tu aimes le genre G » ; sinon « Selon tes goûts ». Elle reste attachée au film après « Annuler ».
+   - Profil vide : « Pas encore assez de goûts : marque quelques films « Déjà vu » ou « Ça me tente », puis reviens ici. » Pistes épuisées : message qui invite à trier d'autres listes pour affiner les goûts. Dans les deux cas, dès que de nouvelles pistes apparaissent (carnet modifié, analyse en arrière-plan), le chargement reprend tout seul.
+   - Le reste du flux (actions, raccourcis, Annuler, films déjà triés écartés) est celui de la V2.
+   - Mode démo : mêmes règles, avec mots-clés, réalisateurs et « films similaires » de démo pour les 8 films.
 
 ## Modèle de données
 ```ts
@@ -79,7 +96,17 @@ interface Reglage {
   valeur: unknown;
 }
 ```
-Le passage de la version 1 à la version 2 de la base conserve toutes les entrées du carnet (testé). L'export JSON ne contient que le carnet.
+```ts
+// V3 : table « caracteristiques » (cache, clé filmId), base Dexie en version 3
+interface Etiquette { id: number; nom: string }   // mot-clé ou réalisateur TMDB
+interface Caracteristiques {
+  filmId: number;        // clé primaire
+  motsCles: Etiquette[];
+  realisateurs: Etiquette[];
+  majLe: number;
+}
+```
+Le passage de la version 1 à la version 2, puis de la version 2 à la version 3 de la base, conserve le carnet et les réglages (testé). L'export JSON ne contient que le carnet : le cache se reconstruit tout seul.
 
 ## Organisation du code
 ```
@@ -91,6 +118,7 @@ src/
   logic/carnet.ts    # fonctions pures : filtrer, trier (testées)
   logic/decouverte.ts # fonctions pures : sources de listes, pagination, fusion sans doublons (testées)
   logic/tri.ts       # fonctions pures : entrées du démarrage, file de suggestions, annulation (testées)
+  logic/gouts.ts     # fonctions pures V3 : profil de goûts, pistes, classement, explications (testées)
   components/        # FicheFilm, BoutonsStatut, Etoiles, Decouvrir, Carnet, Modales, Demarrage, Trier
   App.tsx, main.tsx, styles.css
 worker/              # proxy Cloudflare (prod)
@@ -110,6 +138,9 @@ worker/              # proxy Cloudflare (prod)
 - Mêmes commandes au vert ; tests sur `logic/tri.ts`, sur la migration de la base et sur l'annulation
 - Vérifié dans le navigateur en mode démo (flux jusqu'à la fin de la source) et avec le jeton TMDB
 
+## Critères de fin de V3
+- Mêmes commandes au vert ; tests sur `logic/gouts.ts` (poids, profil, plan, classement, explications), sur la conversion des mots-clés et réalisateurs TMDB, sur « Pour toi » en mode démo et sur la migration v2 → v3
+- Vérifié dans le navigateur en mode démo et avec le jeton TMDB : « Pour toi » par défaut, explications sur les cartes, analyse en arrière-plan
+
 ## Hors périmètre (pour plus tard)
-- V3 : moteur de recommandation (profil de goûts pondéré genres/mots-clés/réalisateurs, explication « parce que tu as aimé… »)
 - V4 : où voir le film en France, statistiques, tirage au sort, PWA installable, synchronisation multi-appareils

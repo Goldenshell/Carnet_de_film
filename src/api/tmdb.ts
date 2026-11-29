@@ -1,5 +1,6 @@
-import type { FilmDetails, FilmResume, Genre } from "../types";
-import { FILMS_DEMO, rechercherDemo } from "./demo";
+import type { Caracteristiques, FilmDetails, FilmResume, Genre } from "../types";
+import { CARACTERISTIQUES_DEMO, FILMS_DEMO, RECOMMANDATIONS_DEMO, rechercherDemo } from "./demo";
+import { classer, clePiste, planPourToi, prochainLot, requetePiste, type Piste, type Profil, type Suggestion } from "../logic/gouts";
 import { GENRES_PAR_DEFAUT } from "./genres";
 import { requeteTmdb, type Source } from "../logic/decouverte";
 
@@ -92,4 +93,83 @@ export async function listeGenres(): Promise<Genre[]> {
   } catch {
     return GENRES_PAR_DEFAUT;
   }
+}
+
+/** Réponse de /movie/{id}?append_to_response=keywords,credits (champs utilisés seulement). */
+export interface TmdbCaracteristiques {
+  keywords?: { keywords?: { id: number; name: string }[] };
+  credits?: { crew?: { id: number; name: string; job?: string }[] };
+}
+
+/** V3 : mots-clés et réalisateurs d'un film, sans doublons. Les noms de mots-clés sont en anglais : jamais affichés. */
+export function versCaracteristiques(filmId: number, d: TmdbCaracteristiques, maintenant: number): Caracteristiques {
+  const uniques = (l: { id: number; name: string }[]) => [...new Map(l.map((x) => [x.id, { id: x.id, nom: x.name }])).values()];
+  return {
+    filmId,
+    motsCles: uniques(d.keywords?.keywords ?? []),
+    realisateurs: uniques((d.credits?.crew ?? []).filter((c) => c.job === "Director")),
+    majLe: maintenant,
+  };
+}
+
+export async function caracteristiquesFilm(id: number, signal?: AbortSignal): Promise<Caracteristiques> {
+  if (MODE_DEMO || id < 0) {
+    const c = CARACTERISTIQUES_DEMO[id];
+    return { filmId: id, motsCles: c?.motsCles ?? [], realisateurs: c?.realisateurs ?? [], majLe: Date.now() };
+  }
+  const d = await appel<TmdbCaracteristiques>(`/movie/${id}`, { append_to_response: "keywords,credits" }, signal);
+  return versCaracteristiques(id, d, Date.now());
+}
+
+function filmsPisteDemo(p: Piste): FilmResume[] {
+  if (p.type === "film") {
+    const ids = RECOMMANDATIONS_DEMO[p.graine.film.id] ?? [];
+    return ids.flatMap((id) => FILMS_DEMO.filter((f) => f.id === id));
+  }
+  if (p.type === "genre") return FILMS_DEMO.filter((f) => f.genreIds.includes(p.genreId));
+  const porte = (f: FilmResume) => {
+    const c = CARACTERISTIQUES_DEMO[f.id];
+    return p.type === "realisateur"
+      ? c?.realisateurs.some((r) => r.id === p.realisateur.id)
+      : c?.motsCles.some((m) => m.id === p.motCle.id);
+  };
+  return FILMS_DEMO.filter(porte);
+}
+
+/** Films renvoyés par une piste. Une piste tirée d'un film de démo ne donne rien avec un vrai jeton. */
+export async function filmsPiste(p: Piste, signal?: AbortSignal): Promise<FilmResume[]> {
+  if (MODE_DEMO) return filmsPisteDemo(p);
+  const id = p.type === "film" ? p.graine.film.id : p.type === "realisateur" ? p.realisateur.id : p.type === "motCle" ? p.motCle.id : p.genreId;
+  if (id < 0) return [];
+  const { chemin, params } = requetePiste(p);
+  const data = await appel<{ results: TmdbFilm[] }>(chemin, params, signal);
+  return data.results.map(versFilm);
+}
+
+/** Taille d'un lot : nombre de pistes interrogées à chaque chargement de « Pour toi ». */
+export const PISTES_PAR_LOT = 3;
+
+/**
+ * V3 : un lot de suggestions « Pour toi ». Le plan est recalculé à partir du profil du moment,
+ * en sautant les pistes déjà faites. Une piste en échec est ignorée ; erreur seulement si toutes échouent.
+ */
+export async function chargerLotPourToi(
+  profil: Profil,
+  faites: Set<string>,
+  nomsGenres: Map<number, string>,
+  signal?: AbortSignal,
+): Promise<{ suggestions: Suggestion[]; lot: string[]; reste: boolean }> {
+  const plan = planPourToi(profil);
+  const lot = prochainLot(plan, faites, PISTES_PAR_LOT);
+  const cles = lot.map(clePiste);
+  const reste = plan.some((p) => !faites.has(clePiste(p)) && !cles.includes(clePiste(p)));
+  if (lot.length === 0) return { suggestions: [], lot: [], reste: false };
+  const reponses = await Promise.allSettled(lot.map((p) => filmsPiste(p, signal)));
+  if (signal?.aborted) throw new DOMException("Annulé", "AbortError");
+  if (reponses.every((r) => r.status === "rejected")) throw (reponses[0] as PromiseRejectedResult).reason;
+  const resultats = lot.flatMap((piste, i) => {
+    const r = reponses[i];
+    return r?.status === "fulfilled" ? [{ piste, films: r.value }] : [];
+  });
+  return { suggestions: classer(resultats, profil, nomsGenres), lot: cles, reste };
 }

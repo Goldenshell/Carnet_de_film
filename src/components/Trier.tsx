@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { EntreeCarnet, FilmResume } from "../types";
-import { chargerPage, MODE_DEMO } from "../api/tmdb";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import type { Caracteristiques, EntreeCarnet, FilmResume } from "../types";
+import { caracteristiquesFilm, chargerLotPourToi, chargerPage, MODE_DEMO, type PageFilms } from "../api/tmdb";
+import { assezDeGouts, construireProfil, filmsAAnalyser, planPourToi, prochainLot } from "../logic/gouts";
 import { cleSource, decoderChoix, fusionnerSansDoublons, LISTES } from "../logic/decouverte";
 import {
   ACTIONS_TRI,
@@ -12,7 +14,7 @@ import {
   type ActionTri,
   type DernierTri,
 } from "../logic/tri";
-import { poserStatut, restaurerEntree } from "../db";
+import { db, enregistrerCaracteristiques, poserStatut, restaurerEntree } from "../db";
 import { Affiche, Etoiles, LIBELLES } from "./FicheFilm";
 
 const LIBELLE_ACTION: Record<ActionTri, { icone: string; texte: string }> = {
@@ -30,13 +32,26 @@ interface Props {
   setDernier: (d: DernierTri | null) => void;
 }
 
+/** V3 : suggestions tirées du profil de goûts. Gérée ici, pas dans les sources partagées avec Découvrir. */
+const POUR_TOI = "pour_toi";
+/** Films du carnet analysés au plus (mots-clés, réalisateurs) par visite de l'onglet, et en parallèle. */
+const ANALYSE_MAX = 60;
+const ANALYSE_PARALLELE = 3;
+
 const estUnChamp = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName));
 
 export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: dernierBrut, setDernier }: Props) {
-  const [choix, setChoix] = useState("populaires");
+  // « Pour toi » par défaut dès qu'il y a assez de goûts dans le carnet.
+  const [choix, setChoixEtat] = useState(() => (assezDeGouts(parId.values()) ? POUR_TOI : "populaires"));
+  const choixTouche = useRef(false);
+  const setChoix = (c: string) => {
+    choixTouche.current = true;
+    setChoixEtat(c);
+  };
+  const pourToi = choix === POUR_TOI;
   const source = useMemo(() => decoderChoix(choix), [choix]);
-  const cle = cleSource(source);
+  const cle = pourToi ? POUR_TOI : cleSource(source);
 
   const [candidats, setCandidats] = useState<FilmResume[]>([]);
   const [page, setPage] = useState(0);
@@ -48,6 +63,9 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
   // Film modifié ou retiré ailleurs depuis : on ne propose plus d'annuler, pour ne pas écraser ce changement.
   const dernier = dernierBrut && annulationValide(dernierBrut, parId.get(dernierBrut.film.id)) ? dernierBrut : null;
   const [erreurAction, setErreurAction] = useState(false);
+  // V3 : explication de chaque suggestion « Pour toi », gardée par film (survit à Annuler).
+  const [explications, setExplications] = useState<Map<number, string>>(new Map());
+  const [planVide, setPlanVide] = useState(false);
 
   // Refs lues par les promesses et le clavier, qui doivent voir l'état courant.
   // `traitesRef` est rempli tout de suite : un double clic ne peut pas trier deux fois le même film.
@@ -59,6 +77,11 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
   const ctrlRef = useRef<AbortController | null>(null);
   const enCours = useRef(false);
   const enTeteRef = useRef<FilmResume | undefined>(undefined);
+  const pourToiRef = useRef(pourToi);
+  const pistesFaitesRef = useRef(new Set<string>());
+  const entreesRef = useRef<EntreeCarnet[]>([]);
+  const genresRef = useRef(genres);
+  genresRef.current = genres;
   const setEnTete = (f: FilmResume | undefined) => {
     enTeteRef.current = f;
     setEnTeteEtat(f);
@@ -66,6 +89,14 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
 
   const dansCarnet = useMemo(() => new Set(parId.keys()), [parId]);
   dansCarnetRef.current = dansCarnet;
+  const entrees = useMemo(() => [...parId.values()], [parId]);
+  entreesRef.current = entrees;
+
+  // V3 : mots-clés et réalisateurs déjà en cache.
+  const caracsListe = useLiveQuery(() => db.caracteristiques.toArray(), []);
+  const caracs = useMemo(() => new Map((caracsListe ?? []).map((c) => [c.filmId, c])), [caracsListe]);
+  const caracsRef = useRef<Map<number, Caracteristiques>>(caracs);
+  caracsRef.current = caracs;
   candidatsRef.current = candidats;
 
   const file = fileSuggestions(candidats, dansCarnet, traites, enTete);
@@ -76,7 +107,26 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
     if (!ctrl || enCours.current) return;
     enCours.current = true;
     setEtat("chargement");
-    chargerPage(sourceRef.current, numero, ctrl.signal)
+    const requete: Promise<PageFilms> = pourToiRef.current
+      ? // Profil lu au moment du chargement : il évolue au fil du tri et de l'analyse.
+        chargerLotPourToi(
+          construireProfil(entreesRef.current, caracsRef.current),
+          pistesFaitesRef.current,
+          genresRef.current,
+          ctrl.signal,
+        ).then((r) => {
+          if (ctrl.signal.aborted) return { films: [], page: numero, totalPages: numero };
+          r.lot.forEach((c) => pistesFaitesRef.current.add(c));
+          if (numero === 1 && r.lot.length === 0) setPlanVide(true);
+          setExplications((avant) => {
+            const m = new Map(avant);
+            for (const sug of r.suggestions) if (!m.has(sug.film.id)) m.set(sug.film.id, sug.explication);
+            return m;
+          });
+          return { films: r.suggestions.map((sug) => sug.film), page: numero, totalPages: r.reste ? numero + 1 : numero };
+        })
+      : chargerPage(sourceRef.current, numero, ctrl.signal);
+    requete
       .then((r) => {
         if (ctrl.signal.aborted) return;
         const connus = new Set(candidatsRef.current.map((f) => f.id));
@@ -104,6 +154,9 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
     sourceRef.current = source;
+    pourToiRef.current = pourToi;
+    pistesFaitesRef.current = new Set();
+    setPlanVide(false);
     pageRef.current = 0;
     enCours.current = false;
     candidatsRef.current = [];
@@ -116,6 +169,73 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
     return () => ctrl.abort();
     // `source` est entièrement décrite par `cle`.
   }, [cle, charger]);
+
+  // Le carnet arrive après le premier rendu (ou se remplit à l'écran de démarrage) : on passe une fois
+  // sur « Pour toi » tant que l'utilisateur n'a ni choisi de liste ni trié de film.
+  useEffect(() => {
+    if (!choixTouche.current && !pourToi && traitesRef.current.size === 0 && assezDeGouts(entrees)) {
+      choixTouche.current = true;
+      setChoixEtat(POUR_TOI);
+    }
+  }, [entrees, pourToi]);
+
+  // V3 : récupère en arrière-plan mots-clés et réalisateurs des films du carnet qui n'en ont pas encore.
+  const analyseCtrlRef = useRef<AbortController | null>(null);
+  const analyseEnCours = useRef(new Set<number>());
+  const analyseEchecs = useRef(new Set<number>());
+  // Films déjà enregistrés pendant cette visite (le cache lu par useLiveQuery peut avoir un temps de retard).
+  const analyseFaits = useRef(new Set<number>());
+  const nbAnalysesRef = useRef(0);
+  // Les compteurs vivent dans des refs : on force juste un rendu quand l'un d'eux bouge.
+  const [, rafraichirAnalyse] = useReducer((n: number) => n + 1, 0);
+  const caracsChargees = caracsListe !== undefined;
+  const aAnalyser = (max: number) =>
+    filmsAAnalyser(
+      entreesRef.current,
+      new Set([...caracsRef.current.keys(), ...analyseFaits.current, ...analyseEchecs.current, ...analyseEnCours.current]),
+      max,
+    );
+
+  useEffect(() => {
+    if (!pourToi) return;
+    const ctrl = new AbortController();
+    analyseCtrlRef.current = ctrl;
+    return () => {
+      ctrl.abort();
+      analyseCtrlRef.current = null;
+      analyseEnCours.current.clear();
+    };
+  }, [pourToi]);
+
+  useEffect(() => {
+    const ctrl = analyseCtrlRef.current;
+    if (!pourToi || !caracsChargees || !ctrl) return;
+    const travailler = async () => {
+      while (!ctrl.signal.aborted && nbAnalysesRef.current < ANALYSE_MAX) {
+        const [film] = aAnalyser(1);
+        if (!film) return;
+        analyseEnCours.current.add(film.id);
+        nbAnalysesRef.current += 1;
+        try {
+          const c = await caracteristiquesFilm(film.id, ctrl.signal);
+          if (ctrl.signal.aborted) return;
+          await enregistrerCaracteristiques(c);
+          analyseFaits.current.add(c.filmId);
+        } catch {
+          if (!ctrl.signal.aborted) analyseEchecs.current.add(film.id);
+        } finally {
+          // Interrompu (changement de source, démontage) : l'essai ne compte pas, le film sera repris.
+          if (ctrl.signal.aborted) nbAnalysesRef.current -= 1;
+          else analyseEnCours.current.delete(film.id);
+          rafraichirAnalyse();
+        }
+      }
+    };
+    // Relancé quand le carnet change ; les films déjà en cours ne sont pas repris.
+    for (let i = analyseEnCours.current.size; i < ANALYSE_PARALLELE; i++) void travailler();
+  }, [pourToi, caracsChargees, entrees]); // eslint-disable-line react-hooks/exhaustive-deps
+  const restantsAnalyse =
+    pourToi && caracsChargees ? aAnalyser(Math.max(0, ANALYSE_MAX - nbAnalysesRef.current)).length + analyseEnCours.current.size : 0;
 
   // Il reste peu de films : on charge la page suivante.
   const aRecharger = etat === "ok" && doitRecharger(file.length, page, totalPages, pagesVides);
@@ -201,6 +321,16 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
   const entreeDernier = dernier ? parId.get(dernier.film.id) : undefined;
   const fin = !courant && etat === "ok" && !aRecharger;
 
+  // « Pour toi » à court de films (ou profil encore vide) : dès que le carnet ou l'analyse en arrière-plan
+  // font apparaître des pistes pas encore interrogées, on reprend le chargement.
+  useEffect(() => {
+    if (!pourToi || !fin) return;
+    const profil = construireProfil(entrees, caracs);
+    if (prochainLot(planPourToi(profil), pistesFaitesRef.current, 1).length === 0) return;
+    setPlanVide(false);
+    charger(pageRef.current + 1);
+  }, [pourToi, fin, entrees, caracs, charger]);
+
   return (
     <section className="trier" aria-labelledby="titre-trier">
       <div className="entete-liste">
@@ -215,6 +345,7 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
         <label className="champ">
           <span>Suggestions</span>
           <select value={choix} onChange={(e) => setChoix(e.target.value)}>
+            <option value={POUR_TOI}>✨ Pour toi</option>
             <optgroup label="Sélections">
               {LISTES.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -232,6 +363,12 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
           </select>
         </label>
       </div>
+
+      {restantsAnalyse > 0 && (
+        <p className="note-discrete" role="status">
+          Analyse de tes goûts… encore {restantsAnalyse} film{restantsAnalyse > 1 ? "s" : ""}
+        </p>
+      )}
 
       <p className="sr-only" aria-live="polite">
         {courant ? `Film à trier : ${courant.titre}${courant.annee ? `, ${courant.annee}` : ""}` : ""}
@@ -255,6 +392,7 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
                 ))}
               </ul>
             )}
+            {pourToi && explications.has(courant.id) && <p className="explication">✨ {explications.get(courant.id)}</p>}
             <p className="carte-tri-resume">{courant.resume ?? "Pas de résumé disponible."}</p>
             <div className="actions-tri" role="group" aria-label={`Trier ${courant.titre}`}>
               {ACTIONS_TRI.map((a) => (
@@ -279,8 +417,16 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
             Réessayer
           </button>
         </div>
+      ) : pourToi && planVide ? (
+        <p className="vide">
+          Pas encore assez de goûts : marque quelques films « Déjà vu » ou « Ça me tente », puis reviens ici.
+        </p>
       ) : fin ? (
-        <p className="vide">Plus aucun film à trier dans cette liste. Choisis-en une autre ci-dessus.</p>
+        <p className="vide">
+          {pourToi
+            ? "Plus de suggestions pour toi pour l'instant. Trie d'autres listes pour affiner tes goûts, puis reviens ici."
+            : "Plus aucun film à trier dans cette liste. Choisis-en une autre ci-dessus."}
+        </p>
       ) : (
         <p className="vide">Chargement des suggestions…</p>
       )}
