@@ -151,10 +151,11 @@ src/
   api/demo.ts        # données du mode démo
   db.ts              # Dexie : basculerStatut, noter, poserStatut, exporterJson, importerJson (fusion)…
   logic/carnet.ts    # fonctions pures : filtrer, trier, lecture et fusion des sauvegardes (testées)
-  logic/decouverte.ts # fonctions pures : sources de listes, pagination, fusion sans doublons (testées)
+  logic/decouverte.ts # fonctions pures : sources de listes, pagination, fusion sans doublons, genres triés (testées)
   logic/tri.ts       # fonctions pures : entrées du démarrage, file de suggestions, annulation (testées)
   logic/gouts.ts     # fonctions pures V3 : profil de goûts, pistes, classement, explications (testées)
   logic/stats.ts     # fonctions pures V4 : statistiques du carnet (testées)
+  logic/erreurs.ts   # fonction pure : reconnaître une requête annulée (testée)
   hooks/             # hooks React de l'onglet Trier : analyse des goûts en arrière-plan, raccourcis clavier
   components/        # FicheFilm, BoutonsStatut, Etoiles, Decouvrir, Carnet, Modales, Demarrage, Trier, Statistiques
   App.tsx, main.tsx, styles.css

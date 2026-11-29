@@ -9,6 +9,10 @@
   --vu: #3fb67f;
   --envie: #f0b429;
   --pas: #c9707a;
+  /* Mêmes couleurs en triplets RGB, pour les fonds translucides : rgba(var(--vu-rgb), 0.2) */
+  --vu-rgb: 63, 182, 127;
+  --envie-rgb: 240, 180, 41;
+  --pas-rgb: 201, 112, 122;
   --rayon: 14px;
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--texte);
@@ -35,7 +39,7 @@ code { background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 4px; 
 .navigation button[aria-current="true"] { background: var(--surface-2); color: var(--texte); }
 .compteur { display: inline-block; min-width: 1.5em; padding: 0 0.4em; border-radius: 999px; background: rgba(255,255,255,0.1); font-size: 0.8em; text-align: center; }
 
-.bandeau-demo { background: rgba(240,180,41,0.12); border: 1px solid rgba(240,180,41,0.4); color: #f8d57a; padding: 0.6rem 1rem; border-radius: var(--rayon); margin: 0 0 1.25rem; font-size: 0.92rem; }
+.bandeau-demo { background: rgba(var(--envie-rgb), 0.12); border: 1px solid rgba(var(--envie-rgb), 0.4); color: #f8d57a; padding: 0.6rem 1rem; border-radius: var(--rayon); margin: 0 0 1.25rem; font-size: 0.92rem; }
 
 /* Recherche */
 .recherche { display: flex; align-items: center; gap: 0.6rem; background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 0.2rem 1rem; }
@@ -76,9 +80,9 @@ code { background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 4px; 
 .statuts { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .statut { flex: 1 1 auto; border: 1px solid var(--bordure); background: var(--surface-2); padding: 0.35rem 0.55rem; border-radius: 9px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; transition: background 0.15s, border-color 0.15s; }
 .statut:hover { border-color: var(--texte-doux); }
-.statut-vu.actif { background: rgba(63,182,127,0.2); border-color: var(--vu); }
-.statut-envie.actif { background: rgba(240,180,41,0.18); border-color: var(--envie); }
-.statut-pas_pour_moi.actif { background: rgba(201,112,122,0.2); border-color: var(--pas); }
+.statut-vu.actif { background: rgba(var(--vu-rgb), 0.2); border-color: var(--vu); }
+.statut-envie.actif { background: rgba(var(--envie-rgb), 0.18); border-color: var(--envie); }
+.statut-pas_pour_moi.actif { background: rgba(var(--pas-rgb), 0.2); border-color: var(--pas); }
 
 .etoiles { display: flex; gap: 0.1rem; }
 .etoile { border: 0; background: none; padding: 0 0.1rem; font-size: 1.35rem; line-height: 1; color: var(--texte-doux); }
@@ -135,7 +139,7 @@ a { color: var(--accent); }
 .grille-demarrage { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0.75rem; }
 .case-film { position: relative; display: flex; flex-direction: column; gap: 0.35rem; width: 100%; padding: 0.35rem; border: 2px solid transparent; border-radius: 12px; background: var(--surface); text-align: left; transition: border-color 0.15s; }
 .case-film:hover { border-color: var(--bordure); }
-.case-film.cochee { border-color: var(--vu); background: rgba(63,182,127,0.12); }
+.case-film.cochee { border-color: var(--vu); background: rgba(var(--vu-rgb), 0.12); }
 .case-titre { font-size: 0.8rem; font-weight: 600; line-height: 1.25; }
 .case-coche { position: absolute; top: 0.6rem; right: 0.6rem; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: rgba(8,6,16,0.7); border: 2px solid var(--texte-doux); color: transparent; font-weight: 800; }
 .case-film.cochee .case-coche { background: var(--vu); border-color: var(--vu); color: #fff; }

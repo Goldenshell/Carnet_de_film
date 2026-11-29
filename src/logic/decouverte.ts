@@ -1,5 +1,9 @@
 import type { FilmResume } from "../types";
 
+/** Genres [id, nom] triés par nom, en ordre alphabétique français (pour les listes déroulantes). */
+export const genresParNom = (genres: Map<number, string>): [number, string][] =>
+  [...genres].sort((a, b) => a[1].localeCompare(b[1], "fr"));
+
 /** TMDB refuse les pages au-delà de 500, même si total_pages est plus grand. */
 export const PAGE_MAX_TMDB = 500;
 

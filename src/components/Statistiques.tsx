@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { Caracteristiques, EntreeCarnet } from "../types";
+import { STATUTS, type Caracteristiques, type EntreeCarnet } from "../types";
 import { statistiques } from "../logic/stats";
 import { LIBELLES } from "./FicheFilm";
 
@@ -53,7 +53,7 @@ export function Statistiques({ entrees, nomsGenres, caracs }: Props) {
 
   const tuiles = [
     { cle: "total", texte: "Films au total", valeur: s.total },
-    ...(["vu", "envie", "pas_pour_moi"] as const).map((st) => ({
+    ...STATUTS.map((st) => ({
       cle: st,
       texte: `${LIBELLES[st].icone} ${LIBELLES[st].texte}`,
       valeur: s.parStatut[st],

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EntreeCarnet, FilmDetails, FilmResume } from "../types";
 import { detailsFilm, MODE_DEMO } from "../api/tmdb";
+import { estAnnulation } from "../logic/erreurs";
 import { Affiche, BoutonsStatut, Etoiles } from "./FicheFilm";
 
 function Modale({ titre, onFermer, children }: { titre: string; onFermer: () => void; children: ReactNode }) {
@@ -48,7 +49,7 @@ export function ModaleDetails({
     detailsFilm(film.id, ctrl.signal)
       .then(setDetails)
       .catch((e: unknown) => {
-        if ((e as Error).name !== "AbortError") setErreur(true);
+        if (!estAnnulation(e)) setErreur(true);
       });
     return () => ctrl.abort();
   }, [film.id]);

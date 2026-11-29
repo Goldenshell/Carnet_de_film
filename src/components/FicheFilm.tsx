@@ -1,4 +1,4 @@
-import type { EntreeCarnet, FilmResume, Note, Statut } from "../types";
+import { STATUTS, type EntreeCarnet, type FilmResume, type Note, type Statut } from "../types";
 import { urlAffiche } from "../api/tmdb";
 import { basculerStatut, noter } from "../db";
 
@@ -21,7 +21,7 @@ export function Affiche({ film, taille = "w342" }: { film: FilmResume; taille?: 
 export function BoutonsStatut({ film, entree }: { film: FilmResume; entree?: EntreeCarnet }) {
   return (
     <div className="statuts" role="group" aria-label={`Statut de ${film.titre}`}>
-      {(Object.keys(LIBELLES) as Statut[]).map((s) => {
+      {STATUTS.map((s) => {
         const actif = entree?.statut === s;
         return (
           <button

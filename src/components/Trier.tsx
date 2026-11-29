@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import type { Caracteristiques, EntreeCarnet, FilmResume } from "../types";
+import type { Caracteristiques, EntreeCarnet, EtatChargement, FilmResume } from "../types";
 import { chargerLotPourToi, chargerPage, MODE_DEMO, type PageFilms } from "../api/tmdb";
 import { assezDeGouts, construireProfil, planPourToi, prochainLot } from "../logic/gouts";
-import { cleSource, decoderChoix, fusionnerSansDoublons, LISTES } from "../logic/decouverte";
+import { cleSource, decoderChoix, fusionnerSansDoublons, genresParNom, LISTES } from "../logic/decouverte";
+import { estAnnulation } from "../logic/erreurs";
 import {
   ACTIONS_TRI,
   annulationValide,
@@ -52,7 +53,7 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [pagesVides, setPagesVides] = useState(0);
-  const [etat, setEtat] = useState<"chargement" | "ok" | "erreur">("chargement");
+  const [etat, setEtat] = useState<EtatChargement>("chargement");
   const [traites, setTraites] = useState<Set<number>>(new Set());
   const [enTete, setEnTeteEtat] = useState<FilmResume | undefined>();
   // Film modifié ou retiré ailleurs depuis : on ne propose plus d'annuler, pour ne pas écraser ce changement.
@@ -136,7 +137,7 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
         setEtat("ok");
       })
       .catch((e: unknown) => {
-        if (ctrl.signal.aborted || (e as Error).name === "AbortError") return;
+        if (ctrl.signal.aborted || estAnnulation(e)) return;
         setEtat("erreur");
       })
       .finally(() => {
@@ -232,7 +233,7 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
   // Raccourcis 1, 2, 3, 0 sur la carte affichée.
   useRaccourcisTri(agir, courant?.id);
 
-  const genresTries = useMemo(() => [...genres].sort((a, b) => a[1].localeCompare(b[1], "fr")), [genres]);
+  const genresTries = useMemo(() => genresParNom(genres), [genres]);
   const noms = courant ? courant.genreIds.map((id) => genres.get(id)).filter(Boolean) : [];
   const entreeDernier = dernier ? parId.get(dernier.film.id) : undefined;
   const fin = !courant && etat === "ok" && !aRecharger;

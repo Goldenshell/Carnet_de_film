@@ -81,10 +81,11 @@ src/
   api/genres.ts       Liste des genres par défaut
   db.ts               Base IndexedDB (Dexie) : statuts, notes, retraits, export/import (fusion), cache des goûts
   logic/carnet.ts     Fonctions pures : filtrer, trier, basculer, lire et fusionner une sauvegarde
-  logic/decouverte.ts Fonctions pures : listes à parcourir, pagination, fusion sans doublons
+  logic/decouverte.ts Fonctions pures : listes à parcourir, pagination, fusion sans doublons, genres triés
   logic/tri.ts        Fonctions pures : écran de démarrage, file de suggestions, raccourcis clavier
   logic/gouts.ts      Fonctions pures : profil de goûts, pistes « Pour toi », classement, explications
   logic/stats.ts      Fonctions pures : statistiques du carnet
+  logic/erreurs.ts    Fonction pure : reconnaître une requête annulée
   hooks/              Hooks React de Trier : analyse des goûts en arrière-plan, raccourcis clavier
   components/         Interface (découvrir, trier, démarrage, carnet, statistiques, fiches, modales)
 worker/               Proxy Cloudflare pour la production

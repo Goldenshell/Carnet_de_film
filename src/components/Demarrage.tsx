@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FilmResume } from "../types";
+import type { EtatChargement, FilmResume } from "../types";
 import { chargerPage, MODE_DEMO } from "../api/tmdb";
 import { aUnePageSuivante, fusionnerSansDoublons } from "../logic/decouverte";
+import { estAnnulation } from "../logic/erreurs";
 import { validerDemarrage } from "../db";
 import { Affiche } from "./FicheFilm";
 
@@ -11,7 +12,7 @@ export function Demarrage({ onFini }: { onFini: () => void }) {
   const [coches, setCoches] = useState<Set<number>>(new Set());
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
-  const [etat, setEtat] = useState<"chargement" | "ok" | "erreur">("chargement");
+  const [etat, setEtat] = useState<EtatChargement>("chargement");
   const [enregistrement, setEnregistrement] = useState(false);
   const [erreurEnregistrement, setErreurEnregistrement] = useState(false);
   const ctrlRef = useRef<AbortController | null>(null);
@@ -35,7 +36,7 @@ export function Demarrage({ onFini }: { onFini: () => void }) {
         setEtat("ok");
       })
       .catch((e: unknown) => {
-        if (ctrl.signal.aborted || (e as Error).name === "AbortError") return;
+        if (ctrl.signal.aborted || estAnnulation(e)) return;
         setEtat("erreur");
       });
   }, []);

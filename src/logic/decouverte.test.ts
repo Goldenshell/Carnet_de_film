@@ -5,12 +5,31 @@ import {
   cleSource,
   decoderChoix,
   fusionnerSansDoublons,
+  genresParNom,
   libelleSource,
   PAGE_MAX_TMDB,
   requeteTmdb,
 } from "./decouverte";
 
 const film = (id: number, titre = `Film ${id}`): FilmResume => ({ id, titre, genreIds: [] });
+
+describe("genresParNom", () => {
+  it("trie par nom en ordre alphabétique français, sans toucher la Map", () => {
+    const genres = new Map([
+      [878, "Science-Fiction"],
+      [18, "Drame"],
+      [12, "Aventure"],
+      [99, "Écologie"],
+    ]);
+    expect(genresParNom(genres)).toEqual([
+      [12, "Aventure"],
+      [18, "Drame"],
+      [99, "Écologie"],
+      [878, "Science-Fiction"],
+    ]);
+    expect([...genres.keys()]).toEqual([878, 18, 12, 99]);
+  });
+});
 
 describe("decoderChoix", () => {
   it("reconnaît les listes fixes et les genres", () => {

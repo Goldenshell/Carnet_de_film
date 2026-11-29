@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { EntreeCarnet, FilmResume } from "../types";
+import type { EntreeCarnet, EtatChargement, FilmResume } from "../types";
 import { chargerPage, MODE_DEMO } from "../api/tmdb";
 import {
   aUnePageSuivante,
   cleSource,
   decoderChoix,
   fusionnerSansDoublons,
+  genresParNom,
   libelleSource,
   LISTES,
   type Source,
 } from "../logic/decouverte";
+import { estAnnulation } from "../logic/erreurs";
 import { FicheFilm } from "./FicheFilm";
 
 function useDebounce<T>(valeur: T, delai: number) {
@@ -40,7 +42,7 @@ export function Decouvrir({ parId, genres, onOuvrir }: Props) {
   const [films, setFilms] = useState<FilmResume[]>([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
-  const [etat, setEtat] = useState<"chargement" | "ok" | "erreur">("chargement");
+  const [etat, setEtat] = useState<EtatChargement>("chargement");
   const [erreur, setErreur] = useState("");
   const [numeroEnCours, setNumeroEnCours] = useState(1);
 
@@ -68,7 +70,7 @@ export function Decouvrir({ parId, genres, onOuvrir }: Props) {
         setEtat("ok");
       })
       .catch((e: unknown) => {
-        if (ctrl.signal.aborted || (e as Error).name === "AbortError") return;
+        if (ctrl.signal.aborted || estAnnulation(e)) return;
         if (numero === 1) setFilms([]);
         setErreur((e as Error).message);
         setEtat("erreur");
@@ -109,10 +111,7 @@ export function Decouvrir({ parId, genres, onOuvrir }: Props) {
     return () => obs.disconnect();
   }, [encore, etat, page, charger]);
 
-  const genresTries = useMemo(
-    () => [...genres].sort((a, b) => a[1].localeCompare(b[1], "fr")),
-    [genres],
-  );
+  const genresTries = useMemo(() => genresParNom(genres), [genres]);
 
   return (
     <section aria-labelledby="titre-decouvrir">

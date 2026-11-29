@@ -4,6 +4,9 @@ export const STATUTS: readonly Statut[] = ["vu", "envie", "pas_pour_moi"] as con
 
 export type Note = 1 | 2 | 3 | 4 | 5;
 
+/** État d'une liste chargée depuis TMDB. */
+export type EtatChargement = "chargement" | "ok" | "erreur";
+
 /** Les infos d'un film dont l'appli a besoin, indépendamment de TMDB. */
 export interface FilmResume {
   id: number;
