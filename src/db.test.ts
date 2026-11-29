@@ -67,10 +67,10 @@ describe("couche de données", () => {
     await basculerStatut(film, "vu", base);
     await noter(42, 3, base);
     const json = await exporterJson(base);
-    await retirer(42, base);
-    expect(await base.entrees.count()).toBe(0);
-    expect(await importerJson(json, base)).toEqual({ importees: 1, ignorees: 0 });
-    expect(await base.entrees.get(42)).toMatchObject({ statut: "vu", note: 3, film: { titre: "La La Land" } });
+    const autre = new CarnetDB(`autre-${Math.random()}`);
+    expect(await importerJson(json, autre)).toEqual({ ajoutes: 1, misAJour: 0, retires: 0, inchanges: 0, ignorees: 0 });
+    expect(await autre.entrees.get(42)).toMatchObject({ statut: "vu", note: 3, film: { titre: "La La Land" } });
+    await autre.delete();
   });
 });
 
@@ -162,5 +162,66 @@ describe("V3", () => {
     const json = await exporterJson(base);
     expect(json).not.toContain("Chazelle");
     expect(JSON.parse(json).entrees).toHaveLength(1);
+  });
+});
+
+describe("V4 : synchronisation par fichier", () => {
+  const attendre = () => new Promise((r) => setTimeout(r, 2));
+
+  it("note un retrait quand on retire un film (second clic ou retirer), pas quand on annule un tri", async () => {
+    await basculerStatut(film, "vu", base);
+    await basculerStatut(film, "vu", base);
+    expect(await base.entrees.get(42)).toBeUndefined();
+    expect(await base.retraits.get(42)).toBeDefined();
+
+    const autre = { ...film, id: 7 };
+    await basculerStatut(autre, "envie", base);
+    await retirer(7, base);
+    expect(await base.retraits.get(7)).toBeDefined();
+
+    const trie = { ...film, id: 8 };
+    const avant = await poserStatut(trie, "envie", base);
+    await restaurerEntree(8, avant, base);
+    expect(await base.retraits.get(8)).toBeUndefined();
+  });
+
+  it("aller-retour : un vieux fichier ne défait pas les changements locaux, un retrait plus récent se propage", async () => {
+    const f2 = { ...film, id: 43, titre: "Whiplash" };
+    await basculerStatut(film, "vu", base);
+    await basculerStatut(f2, "envie", base);
+    const vieux = await exporterJson(base);
+    await attendre();
+    await noter(42, 5, base);
+    await basculerStatut(f2, "envie", base); // retiré
+    expect(await importerJson(vieux, base)).toMatchObject({ ajoutes: 0, misAJour: 0, retires: 0, inchanges: 2 });
+    expect((await base.entrees.get(42))?.note).toBe(5);
+    expect(await base.entrees.get(43)).toBeUndefined();
+
+    // Sur un autre appareil qui a encore les deux films, le retrait de f2 se propage.
+    const autre = new CarnetDB(`autre-${Math.random()}`);
+    await importerJson(vieux, autre);
+    expect(await importerJson(await exporterJson(base), autre)).toMatchObject({ misAJour: 1, retires: 1 });
+    expect(await autre.entrees.get(43)).toBeUndefined();
+    expect((await autre.entrees.get(42))?.note).toBe(5);
+    // … et repart dans la sauvegarde de cet appareil.
+    expect(JSON.parse(await exporterJson(autre)).retraits.map((r: { filmId: number }) => r.filmId)).toEqual([43]);
+    await autre.delete();
+  });
+
+  it("garde carnet, réglages et cache lors du passage de la base v3 à la v4", async () => {
+    const nom = `migration4-${Math.random()}`;
+    const v3 = new Dexie(nom);
+    v3.version(3).stores({ entrees: "filmId, statut, majLe", reglages: "cle", caracteristiques: "filmId" });
+    await v3.table("entrees").put({ filmId: 42, statut: "vu", note: 5, majLe: 1, film });
+    await v3.table("reglages").put({ cle: REGLAGE_DEMARRAGE, valeur: true });
+    await v3.table("caracteristiques").put({ filmId: 42, motsCles: [], realisateurs: [], majLe: 1 });
+    v3.close();
+
+    const v4 = new CarnetDB(nom);
+    expect(await v4.entrees.get(42)).toMatchObject({ statut: "vu", note: 5 });
+    expect((await v4.reglages.get(REGLAGE_DEMARRAGE))?.valeur).toBe(true);
+    expect(await v4.caracteristiques.get(42)).toBeDefined();
+    expect(await v4.retraits.count()).toBe(0);
+    await v4.delete();
   });
 });

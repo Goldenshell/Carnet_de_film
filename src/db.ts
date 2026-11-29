@@ -1,12 +1,13 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { Caracteristiques, EntreeCarnet, FilmResume, Note, Reglage, Statut } from "./types";
-import { basculer, lireImport, versExport } from "./logic/carnet";
+import type { Caracteristiques, EntreeCarnet, FilmResume, Note, Reglage, Retrait, Statut } from "./types";
+import { basculer, fusionner, lireImport, versExport } from "./logic/carnet";
 import { entreesDemarrage, REGLAGE_DEMARRAGE } from "./logic/tri";
 
 export class CarnetDB extends Dexie {
   entrees!: EntityTable<EntreeCarnet, "filmId">;
   reglages!: EntityTable<Reglage, "cle">;
   caracteristiques!: EntityTable<Caracteristiques, "filmId">;
+  retraits!: EntityTable<Retrait, "filmId">;
 
   constructor(nom = "carnet-de-film") {
     super(nom);
@@ -15,6 +16,13 @@ export class CarnetDB extends Dexie {
     this.version(2).stores({ entrees: "filmId, statut, majLe", reglages: "cle" });
     // V3 : cache des mots-clés et réalisateurs des films du carnet (profil de goûts). Hors sauvegarde JSON.
     this.version(3).stores({ entrees: "filmId, statut, majLe", reglages: "cle", caracteristiques: "filmId" });
+    // V4 : retraits datés, pour que la synchronisation par fichier propage aussi les films retirés.
+    this.version(4).stores({
+      entrees: "filmId, statut, majLe",
+      reglages: "cle",
+      caracteristiques: "filmId",
+      retraits: "filmId",
+    });
   }
 }
 
@@ -22,11 +30,12 @@ export const db = new CarnetDB();
 
 /** Pose le statut, ou le retire si on reclique sur le statut actif. Renvoie la nouvelle entrée ou null. */
 export async function basculerStatut(film: FilmResume, statut: Statut, base: CarnetDB = db) {
-  return base.transaction("rw", base.entrees, async () => {
+  return base.transaction("rw", base.entrees, base.retraits, async () => {
     const existante = await base.entrees.get(film.id);
-    const nouvelle = basculer(existante, film, statut, Date.now());
+    const maintenant = Date.now();
+    const nouvelle = basculer(existante, film, statut, maintenant);
     if (nouvelle) await base.entrees.put(nouvelle);
-    else await base.entrees.delete(film.id);
+    else await retirerDate(film.id, maintenant, base);
     return nouvelle;
   });
 }
@@ -46,21 +55,37 @@ export async function noter(filmId: number, note: Note, base: CarnetDB = db) {
   });
 }
 
-export async function retirer(filmId: number, base: CarnetDB = db) {
+/** Retire un film et note la date du retrait (à appeler dans une transaction sur entrees et retraits). */
+async function retirerDate(filmId: number, maintenant: number, base: CarnetDB) {
   await base.entrees.delete(filmId);
+  await base.retraits.put({ filmId, retireLe: maintenant });
+}
+
+export async function retirer(filmId: number, base: CarnetDB = db) {
+  await base.transaction("rw", base.entrees, base.retraits, () => retirerDate(filmId, Date.now(), base));
 }
 
 export async function exporterJson(base: CarnetDB = db): Promise<string> {
-  const entrees = await base.entrees.toArray();
-  return JSON.stringify(versExport(entrees), null, 2);
+  const [entrees, retraits] = await base.transaction("r", base.entrees, base.retraits, () =>
+    Promise.all([base.entrees.toArray(), base.retraits.toArray()]),
+  );
+  return JSON.stringify(versExport(entrees, retraits), null, 2);
 }
 
-/** Fusionne une sauvegarde : les films du fichier remplacent ceux déjà présents avec le même id. */
+/** V4 : fusionne une sauvegarde (le plus récent l'emporte pour chaque film, retraits compris), en une transaction. */
 export async function importerJson(texte: string, base: CarnetDB = db) {
-  const { entrees, ignorees } = lireImport(texte);
-  await base.entrees.bulkPut(entrees);
-  return { importees: entrees.length, ignorees };
+  const fichier = lireImport(texte);
+  return base.transaction("rw", base.entrees, base.retraits, async () => {
+    const f = fusionner(await base.entrees.toArray(), await base.retraits.toArray(), fichier);
+    await base.entrees.bulkPut(f.aPoser);
+    await base.entrees.bulkDelete(f.aRetirer);
+    await base.retraits.bulkPut(f.retraitsAPoser);
+    return { ajoutes: f.ajoutes, misAJour: f.misAJour, retires: f.retires, inchanges: f.inchanges, ignorees: fichier.ignorees };
+  });
 }
+
+/** Nombre de retraits gardés (l'export reste utile après avoir retiré le dernier film). */
+export const compterRetraits = (base: CarnetDB = db) => base.retraits.count();
 
 /** Pose un statut sans jamais le retirer (flux de tri). Renvoie l'entrée d'avant, pour pouvoir annuler. */
 export async function poserStatut(film: FilmResume, statut: Statut, base: CarnetDB = db) {
@@ -74,7 +99,10 @@ export async function poserStatut(film: FilmResume, statut: Statut, base: Carnet
   });
 }
 
-/** Remet une entrée exactement comme avant, ou la supprime si le film n'était pas dans le carnet. */
+/**
+ * Remet une entrée exactement comme avant, ou la supprime si le film n'était pas dans le carnet.
+ * Pas de retrait noté : c'est l'annulation d'une action locale, pas un choix à propager.
+ */
 export async function restaurerEntree(filmId: number, avant: EntreeCarnet | undefined, base: CarnetDB = db) {
   if (avant) await base.entrees.put(avant);
   else await base.entrees.delete(filmId);

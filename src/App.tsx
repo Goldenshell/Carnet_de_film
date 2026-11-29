@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import type { EntreeCarnet, FilmResume, Genre } from "./types";
+import type { Caracteristiques, EntreeCarnet, FilmResume, Genre } from "./types";
 import { db } from "./db";
 import { listeGenres, MODE_DEMO } from "./api/tmdb";
 import { GENRES_PAR_DEFAUT } from "./api/genres";
@@ -8,10 +8,11 @@ import { afficherDemarrageAuto, REGLAGE_DEMARRAGE, type DernierTri } from "./log
 import { Decouvrir } from "./components/Decouvrir";
 import { Trier } from "./components/Trier";
 import { Carnet } from "./components/Carnet";
+import { Statistiques } from "./components/Statistiques";
 import { Demarrage } from "./components/Demarrage";
 import { ModaleAPropos, ModaleDetails } from "./components/Modales";
 
-type Vue = "decouvrir" | "trier" | "carnet";
+type Vue = "decouvrir" | "trier" | "carnet" | "stats";
 
 export default function App() {
   const [vue, setVue] = useState<Vue>("decouvrir");
@@ -22,6 +23,7 @@ export default function App() {
   const [dernierTri, setDernierTri] = useState<DernierTri | null>(null);
 
   const entrees = useLiveQuery(() => db.entrees.toArray(), [], [] as EntreeCarnet[]);
+  const caracs = useLiveQuery(() => db.caracteristiques.toArray(), [], [] as Caracteristiques[]);
   const parId = useMemo(() => new Map(entrees.map((e) => [e.filmId, e])), [entrees]);
   const nomsGenres = useMemo(() => new Map(genres.map((g) => [g.id, g.nom])), [genres]);
 
@@ -77,6 +79,9 @@ export default function App() {
             <button type="button" aria-current={vue === "carnet"} onClick={() => setVue("carnet")}>
               Mon carnet <span className="compteur">{entrees.length}</span>
             </button>
+            <button type="button" aria-current={vue === "stats"} onClick={() => setVue("stats")}>
+              Statistiques
+            </button>
           </nav>
         )}
         {/* Aussi dans l'en-tête : avec le défilement infini, le pied de page devient difficile à atteindre. */}
@@ -106,8 +111,10 @@ export default function App() {
             dernier={dernierTri}
             setDernier={setDernierTri}
           />
-        ) : (
+        ) : vue === "carnet" ? (
           <Carnet entrees={entrees} genres={genres} nomsGenres={nomsGenres} onOuvrir={setOuvert} />
+        ) : (
+          <Statistiques entrees={entrees} nomsGenres={nomsGenres} caracs={caracs} />
         )}
       </main>
 

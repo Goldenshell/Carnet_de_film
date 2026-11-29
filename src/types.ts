@@ -56,9 +56,17 @@ export interface Reglage {
   valeur: unknown;
 }
 
+/** V4 : trace d'un film retiré du carnet, pour que le retrait voyage avec la sauvegarde. */
+export interface Retrait {
+  filmId: number;
+  retireLe: number;
+}
+
+/** Fichier de sauvegarde. La version 1 (avant la V4) n'a pas de retraits. */
 export interface ExportCarnet {
   application: "carnet-de-film";
-  version: 1;
+  version: 2;
   exporteLe: string;
   entrees: EntreeCarnet[];
+  retraits: Retrait[];
 }

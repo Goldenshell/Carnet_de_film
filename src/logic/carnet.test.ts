@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntreeCarnet, FilmResume } from "../types";
-import { basculer, compterParStatut, filtrer, FILTRES_PAR_DEFAUT, lireImport, trier, versExport } from "./carnet";
+import { basculer, compterParStatut, filtrer, FILTRES_PAR_DEFAUT, fusionner, lireImport, trier, versExport } from "./carnet";
 
 const film = (id: number, titre: string, extra: Partial<FilmResume> = {}): FilmResume => ({
   id,
@@ -84,10 +84,32 @@ describe("basculer", () => {
 
 describe("import / export", () => {
   it("relit ce qu'il exporte", () => {
-    const texte = JSON.stringify(versExport(carnet, new Date("2026-11-29T10:00:00Z")));
-    const { entrees, ignorees } = lireImport(texte);
+    const texte = JSON.stringify(versExport(carnet, [{ filmId: 9, retireLe: 50 }], new Date("2026-11-29T10:00:00Z")));
+    const { entrees, retraits, ignorees } = lireImport(texte);
     expect(ignorees).toBe(0);
     expect(entrees).toEqual(carnet);
+    expect(retraits).toEqual([{ filmId: 9, retireLe: 50 }]);
+  });
+  it("n'exporte pas un retrait remplacé par une entrée plus récente", () => {
+    const x = versExport(carnet, [{ filmId: 2, retireLe: 29 }, { filmId: 3, retireLe: 25 }]);
+    expect(x.version).toBe(2);
+    expect(x.retraits).toEqual([{ filmId: 3, retireLe: 25 }]);
+  });
+  it("accepte une sauvegarde de version 1 (sans retraits)", () => {
+    const texte = JSON.stringify({ application: "carnet-de-film", version: 1, exporteLe: "x", entrees: carnet });
+    expect(lireImport(texte)).toEqual({ entrees: carnet, retraits: [], ignorees: 0 });
+  });
+  it("compte les retraits invalides comme ignorés, et date à 0 une entrée sans date", () => {
+    const texte = JSON.stringify({
+      application: "carnet-de-film",
+      version: 2,
+      entrees: [{ filmId: 1, statut: "vu", film: { id: 1, titre: "Sans date", genreIds: [] } }],
+      retraits: [{ filmId: 2, retireLe: 5 }, { filmId: "3", retireLe: 5 }, { filmId: 4 }],
+    });
+    const r = lireImport(texte);
+    expect(r.entrees[0]?.majLe).toBe(0);
+    expect(r.retraits).toEqual([{ filmId: 2, retireLe: 5 }]);
+    expect(r.ignorees).toBe(2);
   });
   it("ignore les entrées invalides et la note d'un film non vu", () => {
     const texte = JSON.stringify({
@@ -108,5 +130,65 @@ describe("import / export", () => {
   it("refuse un fichier qui n'est pas une sauvegarde", () => {
     expect(() => lireImport("pas du json")).toThrow(/JSON valide/);
     expect(() => lireImport(JSON.stringify({ entrees: [] }))).toThrow(/sauvegarde/);
+  });
+});
+
+describe("fusionner", () => {
+  const f1 = film(1, "Un");
+  const f2 = film(2, "Deux");
+  const f3 = film(3, "Trois");
+
+  it("ajoute les films absents et garde la version la plus récente de chaque film", () => {
+    const r = fusionner([e(f1, "envie", 10), e(f2, "vu", 50, 4)], [], {
+      entrees: [e(f1, "vu", 20, 5), e(f2, "vu", 40, 2), e(f3, "envie", 5)],
+      retraits: [],
+    });
+    expect(r.aPoser.map((x) => [x.filmId, x.statut])).toEqual([
+      [1, "vu"],
+      [3, "envie"],
+    ]);
+    expect([r.ajoutes, r.misAJour, r.retires, r.inchanges]).toEqual([1, 1, 0, 1]);
+    expect(r.aRetirer).toEqual([]);
+  });
+
+  it("propage un retrait plus récent, et garde sa trace", () => {
+    const r = fusionner([e(f1, "vu", 10)], [], { entrees: [], retraits: [{ filmId: 1, retireLe: 20 }] });
+    expect(r.aRetirer).toEqual([1]);
+    expect(r.retraitsAPoser).toEqual([{ filmId: 1, retireLe: 20 }]);
+    expect(r.retires).toBe(1);
+  });
+
+  it("un vieux fichier ne fait pas revenir un film retiré ici depuis", () => {
+    const r = fusionner([], [{ filmId: 1, retireLe: 30 }], { entrees: [e(f1, "vu", 10)], retraits: [] });
+    expect(r.aPoser).toEqual([]);
+    expect(r.inchanges).toBe(1);
+  });
+
+  it("un film remis dans le carnet après son retrait l'emporte sur ce retrait", () => {
+    const ici = fusionner([e(f1, "envie", 40)], [], { entrees: [], retraits: [{ filmId: 1, retireLe: 30 }] });
+    expect(ici.aRetirer).toEqual([]);
+    const ailleurs = fusionner([], [{ filmId: 1, retireLe: 30 }], { entrees: [e(f1, "envie", 40)], retraits: [] });
+    expect(ailleurs.aPoser.map((x) => x.filmId)).toEqual([1]);
+    expect(ailleurs.ajoutes).toBe(1);
+  });
+
+  it("à égalité, le local l'emporte", () => {
+    const r = fusionner([e(f1, "envie", 10)], [], { entrees: [e(f1, "vu", 10)], retraits: [{ filmId: 1, retireLe: 10 }] });
+    expect([r.aPoser, r.aRetirer, r.inchanges]).toEqual([[], [], 1]);
+  });
+
+  it("un film en double dans le fichier : sa version la plus récente compte", () => {
+    const r = fusionner([e(f1, "envie", 15)], [], {
+      entrees: [e(f1, "vu", 20, 3), e(f1, "pas_pour_moi", 10)],
+      retraits: [{ filmId: 1, retireLe: 12 }, { filmId: 1, retireLe: 18 }],
+    });
+    expect(r.aPoser.map((x) => x.statut)).toEqual(["vu"]);
+    expect(r.misAJour).toBe(1);
+  });
+
+  it("note le retrait d'un film déjà absent ici, sans le compter comme retiré", () => {
+    const r = fusionner([], [], { entrees: [], retraits: [{ filmId: 1, retireLe: 10 }] });
+    expect(r.retraitsAPoser).toEqual([{ filmId: 1, retireLe: 10 }]);
+    expect([r.retires, r.inchanges]).toEqual([0, 1]);
   });
 });

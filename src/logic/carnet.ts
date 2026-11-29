@@ -1,4 +1,4 @@
-import { STATUTS, type EntreeCarnet, type ExportCarnet, type FilmResume, type Note, type Statut } from "../types";
+import { STATUTS, type EntreeCarnet, type ExportCarnet, type FilmResume, type Note, type Retrait, type Statut } from "../types";
 
 export type FiltreStatut = Statut | "tous";
 export type Tri = "recent" | "titre" | "note" | "annee";
@@ -85,7 +85,8 @@ function valider(e: unknown): EntreeCarnet | null {
   const entree: EntreeCarnet = {
     filmId: x.filmId,
     statut: x.statut as Statut,
-    majLe: typeof x.majLe === "number" ? x.majLe : Date.now(),
+    // Sans date, l'entrée passe après tout ce qui est daté : elle ne doit pas écraser le local à l'import.
+    majLe: typeof x.majLe === "number" ? x.majLe : 0,
     film: instantane({
       id: x.filmId,
       titre: film.titre,
@@ -100,15 +101,30 @@ function valider(e: unknown): EntreeCarnet | null {
   return entree;
 }
 
-export function versExport(entrees: EntreeCarnet[], date = new Date()): ExportCarnet {
-  return { application: "carnet-de-film", version: 1, exporteLe: date.toISOString(), entrees };
+function validerRetrait(r: unknown): Retrait | null {
+  if (typeof r !== "object" || r === null) return null;
+  const x = r as Record<string, unknown>;
+  if (typeof x.filmId !== "number" || typeof x.retireLe !== "number") return null;
+  return { filmId: x.filmId, retireLe: x.retireLe };
+}
+
+/** Sauvegarde : le carnet et les retraits qu'aucune entrée plus récente ne remplace. */
+export function versExport(entrees: EntreeCarnet[], retraits: Retrait[] = [], date = new Date()): ExportCarnet {
+  const parId = new Map(entrees.map((e) => [e.filmId, e]));
+  const utiles = retraits.filter((r) => {
+    const e = parId.get(r.filmId);
+    return !e || e.majLe < r.retireLe;
+  });
+  return { application: "carnet-de-film", version: 2, exporteLe: date.toISOString(), entrees, retraits: utiles };
 }
 
 export interface ResultatImport {
   entrees: EntreeCarnet[];
+  retraits: Retrait[];
   ignorees: number;
 }
 
+/** Lit une sauvegarde de version 1 (sans retraits) ou 2. Les éléments invalides sont comptés dans `ignorees`. */
 export function lireImport(texte: string): ResultatImport {
   let data: unknown;
   try {
@@ -120,6 +136,77 @@ export function lireImport(texte: string): ResultatImport {
   if ((data as { application?: unknown })?.application !== "carnet-de-film" || !Array.isArray(brut)) {
     throw new Error("Ce fichier n'est pas une sauvegarde du Carnet de films.");
   }
+  const brutRetraits = (data as { retraits?: unknown }).retraits;
+  const listeRetraits: unknown[] = Array.isArray(brutRetraits) ? brutRetraits : [];
   const entrees = brut.map(valider).filter((e): e is EntreeCarnet => e !== null);
-  return { entrees, ignorees: brut.length - entrees.length };
+  const retraits = listeRetraits.map(validerRetrait).filter((r): r is Retrait => r !== null);
+  return {
+    entrees,
+    retraits,
+    ignorees: brut.length - entrees.length + listeRetraits.length - retraits.length,
+  };
+}
+
+// ---------- Fusion (V4 : synchronisation par fichier) ----------
+
+export interface Fusion {
+  /** Entrées à écrire dans le carnet */
+  aPoser: EntreeCarnet[];
+  /** Films à retirer du carnet */
+  aRetirer: number[];
+  /** Retraits à noter (pour qu'ils repartent dans la prochaine sauvegarde) */
+  retraitsAPoser: Retrait[];
+  ajoutes: number;
+  misAJour: number;
+  retires: number;
+  /** Films du fichier pour lesquels la version locale était déjà la plus récente */
+  inchanges: number;
+}
+
+/**
+ * Pour chaque film du fichier, garde la version la plus récente parmi l'entrée locale, le retrait local,
+ * l'entrée du fichier et le retrait du fichier. À égalité, le local l'emporte.
+ */
+export function fusionner(
+  locales: EntreeCarnet[],
+  retraitsLocaux: Retrait[],
+  fichier: { entrees: EntreeCarnet[]; retraits: Retrait[] },
+): Fusion {
+  const entreeLocale = new Map(locales.map((e) => [e.filmId, e]));
+  const retraitLocal = new Map(retraitsLocaux.map((r) => [r.filmId, r.retireLe]));
+  // Un même film en double dans le fichier : on garde sa version la plus récente.
+  const entreeFichier = new Map<number, EntreeCarnet>();
+  for (const e of fichier.entrees) {
+    const avant = entreeFichier.get(e.filmId);
+    if (!avant || e.majLe > avant.majLe) entreeFichier.set(e.filmId, e);
+  }
+  const retraitFichier = new Map<number, number>();
+  for (const r of fichier.retraits) retraitFichier.set(r.filmId, Math.max(r.retireLe, retraitFichier.get(r.filmId) ?? -Infinity));
+
+  const r: Fusion = { aPoser: [], aRetirer: [], retraitsAPoser: [], ajoutes: 0, misAJour: 0, retires: 0, inchanges: 0 };
+  for (const id of new Set([...entreeFichier.keys(), ...retraitFichier.keys()])) {
+    const local = entreeLocale.get(id);
+    const tLocal = Math.max(local?.majLe ?? -Infinity, retraitLocal.get(id) ?? -Infinity);
+    const distante = entreeFichier.get(id);
+    const tRetrait = retraitFichier.get(id) ?? -Infinity;
+    // Égalité entre l'entrée et le retrait du fichier : l'entrée l'emporte (elle a pu être remise le même instant).
+    const tDistant = Math.max(distante?.majLe ?? -Infinity, tRetrait);
+    if (tDistant <= tLocal) {
+      r.inchanges++;
+    } else if (distante && distante.majLe >= tRetrait) {
+      r.aPoser.push(distante);
+      if (local) r.misAJour++;
+      else r.ajoutes++;
+    } else {
+      r.retraitsAPoser.push({ filmId: id, retireLe: tRetrait });
+      if (local) {
+        r.aRetirer.push(id);
+        r.retires++;
+      } else {
+        // Déjà absent ici : on garde la trace du retrait, sans rien compter.
+        r.inchanges++;
+      }
+    }
+  }
+  return r;
 }

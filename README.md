@@ -6,7 +6,8 @@ Les données restent dans ton navigateur (IndexedDB).
 - **Découvrir** : recherche et listes TMDB (populaires, mieux notés, par genre…) en défilement infini.
 - **Trier** : un film à la fois, à classer en ✅ / 💛 / 🚫 ou à passer, au clic ou au clavier (1, 2, 3, 0), avec « Annuler » sur le dernier choix.
 - **✨ Pour toi** (dans Trier) : des suggestions tirées de tes goûts (genres, réalisateurs, mots-clés des films que tu as aimés), chacune expliquée : « Parce que tu as aimé… ».
-- **Mon carnet** : filtres, tri, notes, export et import JSON.
+- **Mon carnet** : filtres, tri, notes, export et import JSON. L'import **fusionne** : pour passer d'un appareil à l'autre, exporte sur l'un et importe sur l'autre ; pour chaque film, la version la plus récente l'emporte, retraits compris.
+- **Statistiques** : compteurs, notes, genres les plus vus, films vus par décennie, réalisateurs les plus vus.
 - Au premier lancement, un écran « Coche les films que tu connais » remplit le carnet en quelques clics (on peut le refaire depuis l'onglet Trier).
 
 Le cahier des charges complet est dans [`SPEC.md`](SPEC.md).
@@ -78,12 +79,13 @@ src/
   api/tmdb.ts         Appels TMDB et conversion en FilmResume
   api/demo.ts         Films du mode démo
   api/genres.ts       Liste des genres par défaut
-  db.ts               Base IndexedDB (Dexie) : statuts, notes, export/import, cache des goûts
-  logic/carnet.ts     Fonctions pures : filtrer, trier, basculer, valider un import
+  db.ts               Base IndexedDB (Dexie) : statuts, notes, retraits, export/import (fusion), cache des goûts
+  logic/carnet.ts     Fonctions pures : filtrer, trier, basculer, lire et fusionner une sauvegarde
   logic/decouverte.ts Fonctions pures : listes à parcourir, pagination, fusion sans doublons
   logic/tri.ts        Fonctions pures : écran de démarrage, file de suggestions, raccourcis clavier
   logic/gouts.ts      Fonctions pures : profil de goûts, pistes « Pour toi », classement, explications
-  components/         Interface (découvrir, trier, démarrage, carnet, fiches, modales)
+  logic/stats.ts      Fonctions pures : statistiques du carnet
+  components/         Interface (découvrir, trier, démarrage, carnet, statistiques, fiches, modales)
 worker/               Proxy Cloudflare pour la production
 ```
 
@@ -94,4 +96,4 @@ La fenêtre « À propos » affiche le logo officiel TMDB (`public/tmdb-logo.svg
 
 ## Prochaines étapes
 
-- **V4** : où voir le film en France, statistiques, tirage au sort, appli installable (PWA), synchronisation.
+- **V5** : où voir le film en France, tirage au sort, appli installable (PWA), synchronisation automatique entre appareils (avec serveur).

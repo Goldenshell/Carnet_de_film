@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import type { EntreeCarnet, FilmResume, Genre } from "../types";
 import { compterParStatut, filtrer, FILTRES_PAR_DEFAUT, trier, type FiltreStatut, type Filtres, type Tri } from "../logic/carnet";
-import { exporterJson, importerJson } from "../db";
+import { compterRetraits, exporterJson, importerJson } from "../db";
 import { FicheFilm, LIBELLES } from "./FicheFilm";
 
 interface Props {
@@ -23,6 +24,7 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
   const [tri, setTri] = useState<Tri>("recent");
   const [message, setMessage] = useState("");
   const fichier = useRef<HTMLInputElement>(null);
+  const nbRetraits = useLiveQuery(() => compterRetraits(), [], 0);
 
   const compteurs = useMemo(() => compterParStatut(entrees), [entrees]);
   const affichees = useMemo(() => trier(filtrer(entrees, filtres), tri), [entrees, filtres, tri]);
@@ -43,8 +45,15 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
 
   async function importer(f: File) {
     try {
-      const { importees, ignorees } = await importerJson(await f.text());
-      setMessage(`${importees} film(s) importé(s)${ignorees ? `, ${ignorees} ignoré(s) car invalides` : ""}.`);
+      const r = await importerJson(await f.text());
+      const parties = [
+        `${r.ajoutes} ajouté(s)`,
+        `${r.misAJour} mis à jour`,
+        `${r.retires} retiré(s)`,
+        `${r.inchanges} déjà à jour`,
+        ...(r.ignorees ? [`${r.ignorees} ignoré(s) car invalides`] : []),
+      ];
+      setMessage(`Import terminé : ${parties.join(", ")}.`);
     } catch (e) {
       setMessage((e as Error).message);
     }
@@ -105,7 +114,7 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
           </select>
         </label>
         <div className="sauvegarde">
-          <button type="button" className="bouton-secondaire" onClick={() => void exporter()} disabled={!entrees.length}>
+          <button type="button" className="bouton-secondaire" onClick={() => void exporter()} disabled={!entrees.length && !nbRetraits}>
             ⬇ Exporter
           </button>
           <button type="button" className="bouton-secondaire" onClick={() => fichier.current?.click()}>
@@ -124,6 +133,10 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
           />
         </div>
       </div>
+      <p className="aide-sauvegarde">
+        Pour passer d'un appareil à l'autre, exporte ici et importe le fichier là-bas : l'import fusionne, et pour chaque
+        film la version la plus récente l'emporte, retraits compris.
+      </p>
       {message && (
         <p className="info" role="status">
           {message}
