@@ -27,11 +27,15 @@ Sans configuration, l'appli démarre en **mode démo**, avec 8 films d'exemple e
 
 1. Crée un compte gratuit sur [themoviedb.org](https://www.themoviedb.org/), puis va dans *Paramètres → API* et demande une clé « Developer » (usage non commercial).
 2. Copie le **« API Read Access Token »**, le jeton long, pas la clé courte.
-3. Copie `.env.example` en `.env.local` et colle le jeton :
+3. Copie `.env.example` (le modèle fourni) en `.env.local`, puis colle le jeton après `TMDB_TOKEN=` :
+   ```powershell
+   Copy-Item .env.example .env.local
+   ```
    ```
    TMDB_TOKEN=eyJhbGciOi...
    ```
-4. Relance `npm run dev`.
+   `.env.local` est ignoré par Git : le jeton n'est jamais commité.
+4. Relance l'appli (double-clic sur `lancer.cmd`, ou `npm run dev`). Le message « mode démo » ne doit plus apparaître.
 
 Le jeton n'est **jamais envoyé au navigateur**. En développement, le serveur Vite le lit et l'ajoute lui-même aux requêtes vers TMDB (proxy `/tmdb`).
 
