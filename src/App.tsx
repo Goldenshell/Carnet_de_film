@@ -1,28 +1,64 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { EntreeCarnet, FilmResume, Genre } from "./types";
 import { db } from "./db";
 import { listeGenres, MODE_DEMO } from "./api/tmdb";
 import { GENRES_PAR_DEFAUT } from "./api/genres";
+import { afficherDemarrageAuto, REGLAGE_DEMARRAGE, type DernierTri } from "./logic/tri";
 import { Decouvrir } from "./components/Decouvrir";
+import { Trier } from "./components/Trier";
 import { Carnet } from "./components/Carnet";
+import { Demarrage } from "./components/Demarrage";
 import { ModaleAPropos, ModaleDetails } from "./components/Modales";
 
-type Vue = "decouvrir" | "carnet";
+type Vue = "decouvrir" | "trier" | "carnet";
 
 export default function App() {
   const [vue, setVue] = useState<Vue>("decouvrir");
   const [genres, setGenres] = useState<Genre[]>(GENRES_PAR_DEFAUT);
   const [ouvert, setOuvert] = useState<FilmResume | null>(null);
   const [aPropos, setAPropos] = useState(false);
+  // Dernier tri annulable, gardé ici pour survivre au démontage de l'onglet Trier.
+  const [dernierTri, setDernierTri] = useState<DernierTri | null>(null);
 
   const entrees = useLiveQuery(() => db.entrees.toArray(), [], [] as EntreeCarnet[]);
   const parId = useMemo(() => new Map(entrees.map((e) => [e.filmId, e])), [entrees]);
   const nomsGenres = useMemo(() => new Map(genres.map((g) => [g.id, g.nom])), [genres]);
 
+  // `undefined` tant que la base n'a pas répondu : on n'affiche rien, pour éviter un flash de l'écran de démarrage.
+  const etatDemarrage = useLiveQuery(
+    async () => {
+      try {
+        return {
+          fait: (await db.reglages.get(REGLAGE_DEMARRAGE))?.valeur === true,
+          nbEntrees: await db.entrees.count(),
+        };
+      } catch {
+        // Base illisible : on saute l'écran de démarrage pour garder l'appli utilisable.
+        return { fait: true, nbEntrees: 0 };
+      }
+    },
+    [],
+  );
+  const [demarrageForce, setDemarrageForce] = useState(false);
+  // Une fois fermé, l'écran ne revient pas tout seul dans cette session, même avant que la base le reflète.
+  const [demarrageFerme, setDemarrageFerme] = useState(false);
+  // Décision prise à la première réponse de la base, puis figée : vider son carnet en cours de session
+  // (carnet de la V1, sans réglage) ne doit pas faire surgir l'écran de démarrage.
+  const autoFige = useRef<boolean | undefined>(undefined);
+  if (autoFige.current === undefined) autoFige.current = afficherDemarrageAuto(etatDemarrage);
+  const auto = autoFige.current;
+  const enDemarrage = demarrageForce || (auto === true && !demarrageFerme);
+
   useEffect(() => {
     void listeGenres().then(setGenres);
   }, []);
+
+  const finDemarrage = () => {
+    setDemarrageForce(false);
+    setDemarrageFerme(true);
+    setVue("trier");
+  };
 
   return (
     <div className="app">
@@ -30,14 +66,19 @@ export default function App() {
         <h1>
           <span aria-hidden="true">🎬</span> Carnet de films
         </h1>
-        <nav className="navigation" aria-label="Sections">
-          <button type="button" aria-current={vue === "decouvrir"} onClick={() => setVue("decouvrir")}>
-            Découvrir
-          </button>
-          <button type="button" aria-current={vue === "carnet"} onClick={() => setVue("carnet")}>
-            Mon carnet <span className="compteur">{entrees.length}</span>
-          </button>
-        </nav>
+        {!enDemarrage && auto !== undefined && (
+          <nav className="navigation" aria-label="Sections">
+            <button type="button" aria-current={vue === "decouvrir"} onClick={() => setVue("decouvrir")}>
+              Découvrir
+            </button>
+            <button type="button" aria-current={vue === "trier"} onClick={() => setVue("trier")}>
+              Trier
+            </button>
+            <button type="button" aria-current={vue === "carnet"} onClick={() => setVue("carnet")}>
+              Mon carnet <span className="compteur">{entrees.length}</span>
+            </button>
+          </nav>
+        )}
         {/* Aussi dans l'en-tête : avec le défilement infini, le pied de page devient difficile à atteindre. */}
         <button type="button" className="lien" onClick={() => setAPropos(true)}>
           À propos
@@ -52,8 +93,19 @@ export default function App() {
       )}
 
       <main>
-        {vue === "decouvrir" ? (
+        {auto === undefined && !demarrageForce ? null : enDemarrage ? (
+          <Demarrage onFini={finDemarrage} />
+        ) : vue === "decouvrir" ? (
           <Decouvrir parId={parId} genres={nomsGenres} onOuvrir={setOuvert} />
+        ) : vue === "trier" ? (
+          <Trier
+            parId={parId}
+            genres={nomsGenres}
+            onOuvrir={setOuvert}
+            onRefaireDemarrage={() => setDemarrageForce(true)}
+            dernier={dernierTri}
+            setDernier={setDernierTri}
+          />
         ) : (
           <Carnet entrees={entrees} genres={genres} nomsGenres={nomsGenres} onOuvrir={setOuvert} />
         )}

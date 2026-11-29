@@ -2,6 +2,12 @@
 
 Un carnet personnel pour suivre tes films : **✅ Déjà vu** (avec une note sur 5), **💛 Ça me tente** ou **🚫 Pas pour moi**.
 Les données restent dans ton navigateur (IndexedDB).
+
+- **Découvrir** : recherche et listes TMDB (populaires, mieux notés, par genre…) en défilement infini.
+- **Trier** : un film à la fois, à classer en ✅ / 💛 / 🚫 ou à passer, au clic ou au clavier (1, 2, 3, 0), avec « Annuler » sur le dernier choix.
+- **Mon carnet** : filtres, tri, notes, export et import JSON.
+- Au premier lancement, un écran « Coche les films que tu connais » remplit le carnet en quelques clics (on peut le refaire depuis l'onglet Trier).
+
 Le cahier des charges complet est dans [`SPEC.md`](SPEC.md).
 
 ## Démarrer
@@ -74,7 +80,8 @@ src/
   db.ts               Base IndexedDB (Dexie) : statuts, notes, export/import
   logic/carnet.ts     Fonctions pures : filtrer, trier, basculer, valider un import
   logic/decouverte.ts Fonctions pures : listes à parcourir, pagination, fusion sans doublons
-  components/         Interface (fiches, carnet, modales)
+  logic/tri.ts        Fonctions pures : écran de démarrage, file de suggestions, raccourcis clavier
+  components/         Interface (découvrir, trier, démarrage, carnet, fiches, modales)
 worker/               Proxy Cloudflare pour la production
 ```
 
@@ -85,6 +92,5 @@ La fenêtre « À propos » affiche le logo officiel TMDB (`public/tmdb-logo.svg
 
 ## Prochaines étapes
 
-- **V2** : écran de démarrage « coche les films que tu connais », puis un flux de suggestions à trier.
 - **V3** : moteur de recommandation expliqué (« parce que tu as aimé… »).
 - **V4** : où voir le film en France, statistiques, tirage au sort, appli installable (PWA), synchronisation.

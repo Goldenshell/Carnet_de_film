@@ -36,6 +36,12 @@ export interface Genre {
   nom: string;
 }
 
+/** V2 : petits réglages persistants (clé → valeur). */
+export interface Reglage {
+  cle: string;
+  valeur: unknown;
+}
+
 export interface ExportCarnet {
   application: "carnet-de-film";
   version: 1;
