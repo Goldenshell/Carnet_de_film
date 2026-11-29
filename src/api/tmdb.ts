@@ -1,6 +1,7 @@
 import type { FilmDetails, FilmResume, Genre } from "../types";
 import { FILMS_DEMO, rechercherDemo } from "./demo";
 import { GENRES_PAR_DEFAUT } from "./genres";
+import { requeteTmdb, type Source } from "../logic/decouverte";
 
 export const MODE_DEMO: boolean = typeof __MODE_DEMO__ !== "undefined" ? __MODE_DEMO__ : true;
 
@@ -55,22 +56,27 @@ async function appel<T>(chemin: string, params: Record<string, string> = {}, sig
   return (await rep.json()) as T;
 }
 
-export async function rechercherFilms(requete: string, signal?: AbortSignal): Promise<FilmResume[]> {
-  if (MODE_DEMO) return rechercherDemo(requete);
-  if (!requete.trim()) return [];
-  const data = await appel<{ results: TmdbFilm[] }>(
-    "/search/movie",
-    { query: requete.trim(), include_adult: "false", page: "1" },
-    signal,
-  );
-  return data.results.map(versFilm);
+export interface PageFilms {
+  films: FilmResume[];
+  page: number;
+  totalPages: number;
 }
 
-/** Films populaires, affichés quand la recherche est vide. */
-export async function filmsPopulaires(signal?: AbortSignal): Promise<FilmResume[]> {
-  if (MODE_DEMO) return FILMS_DEMO;
-  const data = await appel<{ results: TmdbFilm[] }>("/movie/popular", { page: "1", region: "FR" }, signal);
-  return data.results.map(versFilm);
+/** Une page (20 films) d'une liste, d'un genre ou d'une recherche. En mode démo : une seule page. */
+export async function chargerPage(source: Source, page: number, signal?: AbortSignal): Promise<PageFilms> {
+  if (MODE_DEMO) {
+    const films =
+      source.type === "recherche"
+        ? rechercherDemo(source.requete)
+        : source.type === "genre"
+          ? FILMS_DEMO.filter((f) => f.genreIds.includes(source.genreId))
+          : FILMS_DEMO;
+    return { films, page: 1, totalPages: 1 };
+  }
+  if (source.type === "recherche" && !source.requete.trim()) return { films: [], page: 1, totalPages: 0 };
+  const { chemin, params } = requeteTmdb(source, page);
+  const data = await appel<{ results: TmdbFilm[]; page: number; total_pages: number }>(chemin, params, signal);
+  return { films: data.results.map(versFilm), page: data.page, totalPages: data.total_pages };
 }
 
 export async function detailsFilm(id: number, signal?: AbortSignal): Promise<FilmDetails | undefined> {

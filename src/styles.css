@@ -42,6 +42,10 @@ code { background: var(--surface-2); padding: 0.1em 0.35em; border-radius: 4px; 
 .recherche input { flex: 1; border: 0; background: transparent; padding: 0.7rem 0; font-size: 1.05rem; outline: none; }
 .recherche:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .sous-titre { color: var(--texte-doux); margin: 1rem 0 0.75rem; font-size: 0.92rem; }
+.entete-liste { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 0.75rem; }
+.entete-liste .sous-titre { margin-bottom: 0; }
+.entete-liste select { background: var(--surface); border: 1px solid var(--bordure); border-radius: 10px; padding: 0.5rem 0.7rem; }
+.suite { display: flex; justify-content: center; margin: 1.5rem 0 0; }
 
 /* Grille de fiches */
 .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 1rem; transition: opacity 0.2s; }

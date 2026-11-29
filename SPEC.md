@@ -15,7 +15,8 @@ Les statuts servent aussi de base au futur moteur de recommandation (V3).
 ## Données de films : API TMDB
 - API v3 : `https://api.themoviedb.org/3`, authentification par jeton « Read Access Token » (en-tête `Authorization: Bearer …`)
 - Langue : `language=fr-FR`, `include_adult=false`
-- Points d'accès utiles : `/search/movie`, `/genre/movie/list`, `/movie/{id}`
+- Points d'accès utiles : `/search/movie`, `/genre/movie/list`, `/movie/{id}`, listes `/movie/popular`, `/movie/top_rated`, `/movie/now_playing`, `/movie/upcoming` (avec `region=FR`), `/discover/movie` (par genre)
+- Résultats paginés par 20 ; TMDB refuse les pages au-delà de 500
 - Images : `https://image.tmdb.org/t/p/w342{poster_path}`
 - **Le jeton ne doit jamais être exposé dans le navigateur** :
   - en dev : proxy Vite `/tmdb/*` → `api.themoviedb.org`, qui ajoute l'en-tête à partir de la variable d'environnement `TMDB_TOKEN` (sans préfixe `VITE_`) lue dans `.env.local`
@@ -30,6 +31,8 @@ Les statuts servent aussi de base au futur moteur de recommandation (V3).
 4. **Mon carnet** : onglet listant les films enregistrés, filtres par statut et par genre, tri (date d'ajout, titre, note)
 5. **Persistance** dans IndexedDB : on stocke le statut, la note, la date de mise à jour **et un instantané** des infos du film (pour que le carnet s'affiche sans réseau)
 6. **Export / import JSON** du carnet (sauvegarde)
+7. **Listes à parcourir** (onglet Découvrir, quand la recherche est vide) : Populaires, Les mieux notés, À l'affiche, Prochainement, ou un genre (films du genre triés par popularité)
+8. **Défilement infini** : la page suivante de la liste ou des résultats de recherche se charge automatiquement en bas de la grille. Un bouton « Afficher plus de films » fait la même chose au clavier et sert à réessayer en cas d'erreur. Pas de doublons dans la grille. L'accès à « À propos » reste dans l'en-tête pour ne pas dépendre du pied de page
 
 ## Modèle de données
 ```ts
@@ -62,6 +65,7 @@ src/
   api/demo.ts        # données du mode démo
   db.ts              # Dexie + fonctions setStatut, setNote, retirer, exporter, importer
   logic/carnet.ts    # fonctions pures : filtrer, trier (testées)
+  logic/decouverte.ts # fonctions pures : sources de listes, pagination, fusion sans doublons (testées)
   components/        # FicheFilm, BoutonsStatut, Etoiles, Recherche, Filtres, APropos
   App.tsx, main.tsx, styles.css
 worker/              # proxy Cloudflare (prod)

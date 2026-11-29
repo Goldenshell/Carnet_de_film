@@ -38,6 +38,10 @@ export default function App() {
             Mon carnet <span className="compteur">{entrees.length}</span>
           </button>
         </nav>
+        {/* Aussi dans l'en-tête : avec le défilement infini, le pied de page devient difficile à atteindre. */}
+        <button type="button" className="lien" onClick={() => setAPropos(true)}>
+          À propos
+        </button>
       </header>
 
       {MODE_DEMO && (

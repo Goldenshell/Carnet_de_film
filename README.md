@@ -59,6 +59,7 @@ src/
   api/genres.ts       Liste des genres par défaut
   db.ts               Base IndexedDB (Dexie) : statuts, notes, export/import
   logic/carnet.ts     Fonctions pures : filtrer, trier, basculer, valider un import
+  logic/decouverte.ts Fonctions pures : listes à parcourir, pagination, fusion sans doublons
   components/         Interface (fiches, carnet, modales)
 worker/               Proxy Cloudflare pour la production
 ```

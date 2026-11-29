@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { urlAffiche, versFilm } from "./tmdb";
+import { chargerPage, urlAffiche, versFilm } from "./tmdb";
 import { rechercherDemo } from "./demo";
 
 describe("versFilm", () => {
@@ -56,5 +56,14 @@ describe("mode démo", () => {
     expect(rechercherDemo("amelie").map((f) => f.id)).toEqual([-4]);
     expect(rechercherDemo("about").map((f) => f.id)).toEqual([-5]);
     expect(rechercherDemo("")).toHaveLength(8);
+  });
+
+  it("renvoie une seule page pour les listes, les genres et la recherche", async () => {
+    expect(await chargerPage({ type: "mieux_notes" }, 1)).toMatchObject({ page: 1, totalPages: 1 });
+    expect((await chargerPage({ type: "populaires" }, 1)).films).toHaveLength(8);
+    const romance = await chargerPage({ type: "genre", genreId: 10749 }, 1);
+    expect(romance.films.length).toBeGreaterThan(0);
+    expect(romance.films.every((f) => f.genreIds.includes(10749))).toBe(true);
+    expect((await chargerPage({ type: "recherche", requete: "amelie" }, 1)).films.map((f) => f.id)).toEqual([-4]);
   });
 });
