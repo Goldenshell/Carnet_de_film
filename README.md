@@ -11,6 +11,16 @@ npm install
 npm run dev
 ```
 
+Sous Windows, le plus simple est de **double-cliquer sur `lancer.cmd`**. Le script installe les dépendances si besoin, arrête un ancien serveur de ce projet resté ouvert (ce qui évite l'erreur « Found another Vite dev process »), puis démarre l'appli et ouvre le navigateur. Ctrl+C ou la fermeture de la fenêtre l'arrêtent, et on peut le relancer aussitôt.
+
+| Commande | Rôle |
+|---|---|
+| `lancer.cmd` | Démarre (ou redémarre) l'appli et ouvre le navigateur |
+| `lancer.cmd -SansNavigateur` | Pareil, sans ouvrir le navigateur |
+| `lancer.cmd -Arreter` | Arrête seulement le serveur de ce projet |
+
+Le script ne change aucun réglage de Windows : la politique d'exécution n'est contournée que pour lui.
+
 Sans configuration, l'appli démarre en **mode démo**, avec 8 films d'exemple et un bandeau « Mode démo » sous l'en-tête.
 
 ### Brancher TMDB (tout le catalogue)
