@@ -85,6 +85,7 @@ src/
   logic/tri.ts        Fonctions pures : écran de démarrage, file de suggestions, raccourcis clavier
   logic/gouts.ts      Fonctions pures : profil de goûts, pistes « Pour toi », classement, explications
   logic/stats.ts      Fonctions pures : statistiques du carnet
+  hooks/              Hooks React de Trier : analyse des goûts en arrière-plan, raccourcis clavier
   components/         Interface (découvrir, trier, démarrage, carnet, statistiques, fiches, modales)
 worker/               Proxy Cloudflare pour la production
 ```

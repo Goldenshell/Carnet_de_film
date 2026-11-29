@@ -155,6 +155,7 @@ src/
   logic/tri.ts       # fonctions pures : entrées du démarrage, file de suggestions, annulation (testées)
   logic/gouts.ts     # fonctions pures V3 : profil de goûts, pistes, classement, explications (testées)
   logic/stats.ts     # fonctions pures V4 : statistiques du carnet (testées)
+  hooks/             # hooks React de l'onglet Trier : analyse des goûts en arrière-plan, raccourcis clavier
   components/        # FicheFilm, BoutonsStatut, Etoiles, Decouvrir, Carnet, Modales, Demarrage, Trier, Statistiques
   App.tsx, main.tsx, styles.css
 worker/              # proxy Cloudflare (prod)

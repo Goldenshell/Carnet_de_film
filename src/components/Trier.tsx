@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { Caracteristiques, EntreeCarnet, FilmResume } from "../types";
-import { caracteristiquesFilm, chargerLotPourToi, chargerPage, MODE_DEMO, type PageFilms } from "../api/tmdb";
-import { assezDeGouts, construireProfil, filmsAAnalyser, planPourToi, prochainLot } from "../logic/gouts";
+import { chargerLotPourToi, chargerPage, MODE_DEMO, type PageFilms } from "../api/tmdb";
+import { assezDeGouts, construireProfil, planPourToi, prochainLot } from "../logic/gouts";
 import { cleSource, decoderChoix, fusionnerSansDoublons, LISTES } from "../logic/decouverte";
 import {
   ACTIONS_TRI,
@@ -10,11 +10,12 @@ import {
   doitRecharger,
   fileSuggestions,
   TOUCHES,
-  toucheVersAction,
   type ActionTri,
   type DernierTri,
 } from "../logic/tri";
-import { db, enregistrerCaracteristiques, poserStatut, restaurerEntree } from "../db";
+import { db, poserStatut, restaurerEntree } from "../db";
+import { useAnalyseCaracteristiques } from "../hooks/useAnalyseCaracteristiques";
+import { useRaccourcisTri } from "../hooks/useRaccourcisTri";
 import { Affiche, Etoiles, LIBELLES } from "./FicheFilm";
 
 const LIBELLE_ACTION: Record<ActionTri, { icone: string; texte: string }> = {
@@ -34,12 +35,6 @@ interface Props {
 
 /** V3 : suggestions tirées du profil de goûts. Gérée ici, pas dans les sources partagées avec Découvrir. */
 const POUR_TOI = "pour_toi";
-/** Films du carnet analysés au plus (mots-clés, réalisateurs) par visite de l'onglet, et en parallèle. */
-const ANALYSE_MAX = 60;
-const ANALYSE_PARALLELE = 3;
-
-const estUnChamp = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName));
 
 export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: dernierBrut, setDernier }: Props) {
   // « Pour toi » par défaut dès qu'il y a assez de goûts dans le carnet.
@@ -179,63 +174,8 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
     }
   }, [entrees, pourToi]);
 
-  // V3 : récupère en arrière-plan mots-clés et réalisateurs des films du carnet qui n'en ont pas encore.
-  const analyseCtrlRef = useRef<AbortController | null>(null);
-  const analyseEnCours = useRef(new Set<number>());
-  const analyseEchecs = useRef(new Set<number>());
-  // Films déjà enregistrés pendant cette visite (le cache lu par useLiveQuery peut avoir un temps de retard).
-  const analyseFaits = useRef(new Set<number>());
-  const nbAnalysesRef = useRef(0);
-  // Les compteurs vivent dans des refs : on force juste un rendu quand l'un d'eux bouge.
-  const [, rafraichirAnalyse] = useReducer((n: number) => n + 1, 0);
-  const caracsChargees = caracsListe !== undefined;
-  const aAnalyser = (max: number) =>
-    filmsAAnalyser(
-      entreesRef.current,
-      new Set([...caracsRef.current.keys(), ...analyseFaits.current, ...analyseEchecs.current, ...analyseEnCours.current]),
-      max,
-    );
-
-  useEffect(() => {
-    if (!pourToi) return;
-    const ctrl = new AbortController();
-    analyseCtrlRef.current = ctrl;
-    return () => {
-      ctrl.abort();
-      analyseCtrlRef.current = null;
-      analyseEnCours.current.clear();
-    };
-  }, [pourToi]);
-
-  useEffect(() => {
-    const ctrl = analyseCtrlRef.current;
-    if (!pourToi || !caracsChargees || !ctrl) return;
-    const travailler = async () => {
-      while (!ctrl.signal.aborted && nbAnalysesRef.current < ANALYSE_MAX) {
-        const [film] = aAnalyser(1);
-        if (!film) return;
-        analyseEnCours.current.add(film.id);
-        nbAnalysesRef.current += 1;
-        try {
-          const c = await caracteristiquesFilm(film.id, ctrl.signal);
-          if (ctrl.signal.aborted) return;
-          await enregistrerCaracteristiques(c);
-          analyseFaits.current.add(c.filmId);
-        } catch {
-          if (!ctrl.signal.aborted) analyseEchecs.current.add(film.id);
-        } finally {
-          // Interrompu (changement de source, démontage) : l'essai ne compte pas, le film sera repris.
-          if (ctrl.signal.aborted) nbAnalysesRef.current -= 1;
-          else analyseEnCours.current.delete(film.id);
-          rafraichirAnalyse();
-        }
-      }
-    };
-    // Relancé quand le carnet change ; les films déjà en cours ne sont pas repris.
-    for (let i = analyseEnCours.current.size; i < ANALYSE_PARALLELE; i++) void travailler();
-  }, [pourToi, caracsChargees, entrees]); // eslint-disable-line react-hooks/exhaustive-deps
-  const restantsAnalyse =
-    pourToi && caracsChargees ? aAnalyser(Math.max(0, ANALYSE_MAX - nbAnalysesRef.current)).length + analyseEnCours.current.size : 0;
+  // V3 : mots-clés et réalisateurs des films du carnet, récupérés en arrière-plan pendant « Pour toi ».
+  const restantsAnalyse = useAnalyseCaracteristiques(pourToi, entrees, caracsListe === undefined ? undefined : caracs);
 
   // Il reste peu de films : on charge la page suivante.
   const aRecharger = etat === "ok" && doitRecharger(file.length, page, totalPages, pagesVides);
@@ -248,12 +188,6 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
     else traitesRef.current.delete(id);
     setTraites(new Set(traitesRef.current));
   };
-
-  // Film réellement affiché (mis à jour après le rendu) : une action ne vise que la carte que l'utilisateur voit.
-  const afficheRef = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    afficheRef.current = courant?.id;
-  });
 
   const agir = async (action: ActionTri, idVise: number | undefined) => {
     // Carte courante recalculée depuis les refs. Si elle a déjà changé (double clic, touches rapides),
@@ -295,26 +229,8 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
     setEnTete(d.film);
   };
 
-  // Raccourcis 1, 2, 3, 0. Une ref évite de réabonner l'écouteur à chaque rendu.
-  const agirRef = useRef(agir);
-  agirRef.current = agir;
-  useEffect(() => {
-    const surTouche = (e: KeyboardEvent) => {
-      if (e.repeat || document.querySelector("dialog[open]")) return;
-      const action = toucheVersAction({
-        key: e.key,
-        ctrlKey: e.ctrlKey,
-        altKey: e.altKey,
-        metaKey: e.metaKey,
-        dansUnChamp: estUnChamp(e.target),
-      });
-      if (!action) return;
-      e.preventDefault();
-      void agirRef.current(action, afficheRef.current);
-    };
-    window.addEventListener("keydown", surTouche);
-    return () => window.removeEventListener("keydown", surTouche);
-  }, []);
+  // Raccourcis 1, 2, 3, 0 sur la carte affichée.
+  useRaccourcisTri(agir, courant?.id);
 
   const genresTries = useMemo(() => [...genres].sort((a, b) => a[1].localeCompare(b[1], "fr")), [genres]);
   const noms = courant ? courant.genreIds.map((id) => genres.get(id)).filter(Boolean) : [];
