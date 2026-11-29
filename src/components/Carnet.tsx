@@ -1,0 +1,146 @@
+import { useMemo, useRef, useState } from "react";
+import type { EntreeCarnet, FilmResume, Genre } from "../types";
+import { compterParStatut, filtrer, FILTRES_PAR_DEFAUT, trier, type FiltreStatut, type Filtres, type Tri } from "../logic/carnet";
+import { exporterJson, importerJson } from "../db";
+import { FicheFilm, LIBELLES } from "./FicheFilm";
+
+interface Props {
+  entrees: EntreeCarnet[];
+  genres: Genre[];
+  nomsGenres: Map<number, string>;
+  onOuvrir: (f: FilmResume) => void;
+}
+
+const ONGLETS: { valeur: FiltreStatut; texte: string }[] = [
+  { valeur: "tous", texte: "Tous" },
+  { valeur: "vu", texte: `${LIBELLES.vu.icone} ${LIBELLES.vu.texte}` },
+  { valeur: "envie", texte: `${LIBELLES.envie.icone} ${LIBELLES.envie.texte}` },
+  { valeur: "pas_pour_moi", texte: `${LIBELLES.pas_pour_moi.icone} ${LIBELLES.pas_pour_moi.texte}` },
+];
+
+export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
+  const [filtres, setFiltres] = useState<Filtres>(FILTRES_PAR_DEFAUT);
+  const [tri, setTri] = useState<Tri>("recent");
+  const [message, setMessage] = useState("");
+  const fichier = useRef<HTMLInputElement>(null);
+
+  const compteurs = useMemo(() => compterParStatut(entrees), [entrees]);
+  const affichees = useMemo(() => trier(filtrer(entrees, filtres), tri), [entrees, filtres, tri]);
+  // Seulement les genres présents dans le carnet
+  const genresPresents = useMemo(() => {
+    const ids = new Set(entrees.flatMap((e) => e.film.genreIds));
+    return genres.filter((g) => ids.has(g.id));
+  }, [entrees, genres]);
+
+  async function exporter() {
+    const blob = new Blob([await exporterJson()], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `carnet-de-films-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function importer(f: File) {
+    try {
+      const { importees, ignorees } = await importerJson(await f.text());
+      setMessage(`${importees} film(s) importé(s)${ignorees ? `, ${ignorees} ignoré(s) car invalides` : ""}.`);
+    } catch (e) {
+      setMessage((e as Error).message);
+    }
+  }
+
+  const maj = (p: Partial<Filtres>) => setFiltres((f) => ({ ...f, ...p }));
+
+  return (
+    <section aria-labelledby="titre-carnet">
+      <h2 id="titre-carnet" className="sr-only">
+        Mon carnet
+      </h2>
+      <div className="onglets-statut" role="group" aria-label="Filtrer par statut">
+        {ONGLETS.map((o) => (
+          <button
+            key={o.valeur}
+            type="button"
+            aria-pressed={filtres.statut === o.valeur}
+            className={`puce puce-${o.valeur}${filtres.statut === o.valeur ? " active" : ""}`}
+            onClick={() => maj({ statut: o.valeur })}
+          >
+            {o.texte} <span className="compteur">{compteurs[o.valeur]}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="barre-filtres">
+        <label className="champ champ-titre">
+          <span>Titre</span>
+          <input
+            type="search"
+            placeholder="Filtrer par titre…"
+            value={filtres.texte}
+            onChange={(e) => maj({ texte: e.target.value })}
+          />
+        </label>
+        <label className="champ">
+          <span>Genre</span>
+          <select
+            value={filtres.genreId ?? ""}
+            onChange={(e) => maj({ genreId: e.target.value ? Number(e.target.value) : null })}
+          >
+            <option value="">Tous les genres</option>
+            {genresPresents.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.nom}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="champ">
+          <span>Trier par</span>
+          <select value={tri} onChange={(e) => setTri(e.target.value as Tri)}>
+            <option value="recent">Plus récents</option>
+            <option value="titre">Titre (A → Z)</option>
+            <option value="note">Meilleure note</option>
+            <option value="annee">Année de sortie</option>
+          </select>
+        </label>
+        <div className="sauvegarde">
+          <button type="button" className="bouton-secondaire" onClick={() => void exporter()} disabled={!entrees.length}>
+            ⬇ Exporter
+          </button>
+          <button type="button" className="bouton-secondaire" onClick={() => fichier.current?.click()}>
+            ⬆ Importer
+          </button>
+          <input
+            ref={fichier}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void importer(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      </div>
+      {message && (
+        <p className="info" role="status">
+          {message}
+        </p>
+      )}
+
+      {entrees.length === 0 ? (
+        <p className="vide">Ton carnet est vide. Va dans « Découvrir » et clique sur un statut pour ajouter un film.</p>
+      ) : affichees.length === 0 ? (
+        <p className="vide">Aucun film ne correspond à ces filtres.</p>
+      ) : (
+        <div className="grille">
+          {affichees.map((e) => (
+            <FicheFilm key={e.filmId} film={e.film} entree={e} genres={nomsGenres} onOuvrir={onOuvrir} />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

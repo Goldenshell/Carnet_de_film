@@ -1,0 +1,44 @@
+export type Statut = "vu" | "envie" | "pas_pour_moi";
+
+export const STATUTS: readonly Statut[] = ["vu", "envie", "pas_pour_moi"] as const;
+
+export type Note = 1 | 2 | 3 | 4 | 5;
+
+/** Les infos d'un film dont l'appli a besoin, indépendamment de TMDB. */
+export interface FilmResume {
+  id: number;
+  titre: string;
+  titreOriginal?: string;
+  annee?: number;
+  /** poster_path TMDB, par ex. "/abc.jpg" */
+  affiche?: string;
+  genreIds: number[];
+  resume?: string;
+}
+
+export interface FilmDetails extends FilmResume {
+  dureeMin?: number;
+}
+
+export interface EntreeCarnet {
+  filmId: number;
+  statut: Statut;
+  /** Seulement si statut === "vu" */
+  note?: Note;
+  /** Timestamp de la dernière modification */
+  majLe: number;
+  /** Instantané du film, pour afficher le carnet hors ligne */
+  film: FilmResume;
+}
+
+export interface Genre {
+  id: number;
+  nom: string;
+}
+
+export interface ExportCarnet {
+  application: "carnet-de-film";
+  version: 1;
+  exporteLe: string;
+  entrees: EntreeCarnet[];
+}

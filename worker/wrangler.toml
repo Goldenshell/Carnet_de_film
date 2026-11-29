@@ -1,0 +1,10 @@
+name = "carnet-films-proxy"
+main = "index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Remplace par l'URL de ton site une fois déployé (plusieurs valeurs séparées par des virgules).
+ALLOWED_ORIGIN = "http://localhost:4173"
+
+# Le jeton se configure comme secret, jamais ici :
+#   npx wrangler secret put TMDB_TOKEN
