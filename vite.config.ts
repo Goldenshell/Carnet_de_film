@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => {
   const modeDemo = mode === "test" ? true : !token && !proxyProd;
 
   return {
+    // Chemins relatifs : l'appli (et son service worker) marche aussi dans un sous-dossier.
+    base: "./",
     plugins: [react()],
     define: {
       __MODE_DEMO__: JSON.stringify(modeDemo),

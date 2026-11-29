@@ -73,3 +73,23 @@ export interface ExportCarnet {
   entrees: EntreeCarnet[];
   retraits: Retrait[];
 }
+
+/** V5 : une plateforme de visionnage (provider TMDB, données JustWatch). */
+export interface Plateforme {
+  id: number;
+  nom: string;
+  /** logo_path TMDB */
+  logo?: string;
+}
+
+/** V5 : où voir un film en France, et sa durée. Cache local, hors sauvegarde. */
+export interface Disponibilite {
+  filmId: number;
+  abonnement: Plateforme[];
+  location: Plateforme[];
+  achat: Plateforme[];
+  /** Page TMDB qui liste toutes les offres */
+  lien?: string;
+  dureeMin?: number;
+  majLe: number;
+}

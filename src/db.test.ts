@@ -6,9 +6,13 @@ import {
   basculerStatut,
   CarnetDB,
   enregistrerCaracteristiques,
+  enregistrerDisponibilite,
   exporterJson,
   importerJson,
+  lireMesPlateformes,
   noter,
+  basculerMaPlateforme,
+  poserPlateformes,
   poserStatut,
   restaurerEntree,
   retirer,
@@ -223,5 +227,38 @@ describe("V4 : synchronisation par fichier", () => {
     expect(await v4.caracteristiques.get(42)).toBeDefined();
     expect(await v4.retraits.count()).toBe(0);
     await v4.delete();
+  });
+
+  it("garde carnet, réglages, caches et retraits lors du passage de la base v4 à la v5", async () => {
+    const nom = `migration5-${Math.random()}`;
+    const v4 = new Dexie(nom);
+    v4.version(4).stores({ entrees: "filmId, statut, majLe", reglages: "cle", caracteristiques: "filmId", retraits: "filmId" });
+    await v4.table("entrees").put({ filmId: 42, statut: "vu", note: 5, majLe: 1, film });
+    await v4.table("reglages").put({ cle: REGLAGE_DEMARRAGE, valeur: true });
+    await v4.table("caracteristiques").put({ filmId: 42, motsCles: [], realisateurs: [], majLe: 1 });
+    await v4.table("retraits").put({ filmId: 43, retireLe: 2 });
+    v4.close();
+
+    const v5 = new CarnetDB(nom);
+    expect(await v5.entrees.get(42)).toMatchObject({ statut: "vu", note: 5 });
+    expect((await v5.reglages.get(REGLAGE_DEMARRAGE))?.valeur).toBe(true);
+    expect(await v5.caracteristiques.get(42)).toBeDefined();
+    expect(await v5.retraits.get(43)).toEqual({ filmId: 43, retireLe: 2 });
+    expect(await v5.disponibilites.count()).toBe(0);
+    await v5.delete();
+  });
+
+  it("V5 : enregistre mes plateformes et les offres, hors de la sauvegarde JSON", async () => {
+    expect(await lireMesPlateformes(base)).toEqual([]);
+    await poserPlateformes([{ id: 8, nom: "Netflix", logo: "/n.png" }, { id: 8, nom: "Netflix" }, { id: 119, nom: "Prime Video" }], base);
+    expect(await lireMesPlateformes(base)).toEqual([{ id: 8, nom: "Netflix", logo: "/n.png" }, { id: 119, nom: "Prime Video" }]);
+    await basculerStatut(film, "envie", base);
+    await enregistrerDisponibilite({ filmId: 42, abonnement: [], location: [], achat: [], dureeMin: 128, majLe: 1 }, base);
+    expect((await base.disponibilites.get(42))?.dureeMin).toBe(128);
+    await Promise.all([basculerMaPlateforme({ id: 337, nom: "Disney Plus" }, base), basculerMaPlateforme({ id: 8, nom: "Netflix" }, base)]);
+    expect((await lireMesPlateformes(base)).map((x) => x.id)).toEqual([119, 337]);
+    const sauvegarde = await exporterJson(base);
+    expect(sauvegarde).not.toContain("Netflix");
+    expect(sauvegarde).not.toContain("dureeMin");
   });
 });

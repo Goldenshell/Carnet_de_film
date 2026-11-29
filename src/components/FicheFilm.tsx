@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { STATUTS, type EntreeCarnet, type FilmResume, type Note, type Statut } from "../types";
 import { urlAffiche } from "../api/tmdb";
 import { basculerStatut, noter } from "../db";
@@ -10,7 +11,11 @@ export const LIBELLES: Record<Statut, { icone: string; texte: string }> = {
 
 export function Affiche({ film, taille = "w342" }: { film: FilmResume; taille?: "w185" | "w342" | "w500" }) {
   const url = urlAffiche(film.affiche, taille);
-  if (url) return <img className="affiche" src={url} alt={`Affiche de ${film.titre}`} loading="lazy" />;
+  // V5 : hors connexion (ou image introuvable), on montre le visuel de remplacement.
+  const [casse, setCasse] = useState<string | undefined>();
+  if (url && casse !== url) {
+    return <img className="affiche" src={url} alt={`Affiche de ${film.titre}`} loading="lazy" onError={() => setCasse(url)} />;
+  }
   return (
     <div className="affiche affiche-vide" aria-hidden="true">
       <span>{film.titre.slice(0, 1)}</span>

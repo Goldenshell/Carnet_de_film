@@ -1,4 +1,4 @@
-import type { FilmDetails } from "../types";
+import type { Disponibilite, FilmDetails, Plateforme } from "../types";
 
 /**
  * Petit catalogue utilisé quand aucun jeton TMDB n'est configuré.
@@ -11,6 +11,7 @@ export const FILMS_DEMO: FilmDetails[] = [
     titre: "Coup de foudre à Notting Hill",
     titreOriginal: "Notting Hill",
     annee: 1999,
+    dureeMin: 124,
     genreIds: [10749, 35],
     resume: "Un libraire londonien voit sa vie bouleversée par la star de cinéma qui entre dans sa boutique.",
   },
@@ -19,6 +20,7 @@ export const FILMS_DEMO: FilmDetails[] = [
     titre: "Orgueil et Préjugés",
     titreOriginal: "Pride & Prejudice",
     annee: 2005,
+    dureeMin: 129,
     genreIds: [10749, 18],
     resume: "Elizabeth Bennet et M. Darcy, que tout oppose au premier abord, apprennent à se connaître.",
   },
@@ -26,6 +28,7 @@ export const FILMS_DEMO: FilmDetails[] = [
     id: -3,
     titre: "La La Land",
     annee: 2016,
+    dureeMin: 128,
     genreIds: [10749, 35, 18, 10402],
     resume: "À Los Angeles, une actrice et un pianiste de jazz poursuivent leurs rêves et tombent amoureux.",
   },
@@ -33,6 +36,7 @@ export const FILMS_DEMO: FilmDetails[] = [
     id: -4,
     titre: "Le Fabuleux Destin d'Amélie Poulain",
     annee: 2001,
+    dureeMin: 122,
     genreIds: [35, 10749],
     resume: "Une serveuse de Montmartre décide d'améliorer en secret la vie des gens qui l'entourent.",
   },
@@ -41,6 +45,7 @@ export const FILMS_DEMO: FilmDetails[] = [
     titre: "Il était temps",
     titreOriginal: "About Time",
     annee: 2013,
+    dureeMin: 123,
     genreIds: [10749, 35, 14],
     resume: "Un jeune homme découvre qu'il peut voyager dans le temps et s'en sert pour trouver l'amour.",
   },
@@ -48,6 +53,7 @@ export const FILMS_DEMO: FilmDetails[] = [
     id: -6,
     titre: "Before Sunrise",
     annee: 1995,
+    dureeMin: 101,
     genreIds: [10749, 18],
     resume: "Deux inconnus qui se rencontrent dans un train passent une nuit à parcourir Vienne en discutant.",
   },
@@ -56,6 +62,7 @@ export const FILMS_DEMO: FilmDetails[] = [
     titre: "N'oublie jamais",
     titreOriginal: "The Notebook",
     annee: 2004,
+    dureeMin: 123,
     genreIds: [10749, 18],
     resume: "Un homme âgé lit à une femme l'histoire d'un amour d'été né dans les années 1940.",
   },
@@ -64,6 +71,7 @@ export const FILMS_DEMO: FilmDetails[] = [
     titre: "Quand Harry rencontre Sally",
     titreOriginal: "When Harry Met Sally...",
     annee: 1989,
+    dureeMin: 96,
     genreIds: [10749, 35],
     resume: "Pendant des années, deux amis se demandent si un homme et une femme peuvent être simplement amis.",
   },
@@ -114,3 +122,32 @@ export const RECOMMANDATIONS_DEMO: Record<number, number[]> = {
   [-7]: [-2, -6],
   [-8]: [-1, -6, -5],
 };
+
+/** V5 : plateformes fictives du mode démo (ids négatifs, sans logo). */
+const NETFLIX: Plateforme = { id: -11, nom: "Netflix" };
+const CANAL: Plateforme = { id: -12, nom: "Canal+" };
+const PRIME: Plateforme = { id: -13, nom: "Prime Video" };
+const DISNEY: Plateforme = { id: -14, nom: "Disney+" };
+const ARTE: Plateforme = { id: -15, nom: "Arte" };
+const APPLE: Plateforme = { id: -16, nom: "Apple TV" };
+const ORANGE: Plateforme = { id: -17, nom: "Orange VOD" };
+
+export const PLATEFORMES_DEMO: Plateforme[] = [NETFLIX, PRIME, DISNEY, CANAL, ARTE, APPLE, ORANGE];
+
+/** Offres fictives : chaque filtre « Dispo chez moi » écarte au moins un film. */
+const OFFRES_DEMO: Record<number, Pick<Disponibilite, "abonnement" | "location" | "achat">> = {
+  [-1]: { abonnement: [NETFLIX], location: [APPLE], achat: [APPLE] },
+  [-2]: { abonnement: [PRIME], location: [APPLE, ORANGE], achat: [] },
+  [-3]: { abonnement: [CANAL, NETFLIX], location: [], achat: [APPLE] },
+  [-4]: { abonnement: [], location: [ORANGE], achat: [APPLE] },
+  [-5]: { abonnement: [PRIME], location: [], achat: [] },
+  [-6]: { abonnement: [], location: [], achat: [] },
+  [-7]: { abonnement: [NETFLIX], location: [], achat: [] },
+  [-8]: { abonnement: [CANAL], location: [APPLE], achat: [] },
+};
+
+export function disponibiliteDemo(filmId: number, maintenant: number): Disponibilite {
+  const o = OFFRES_DEMO[filmId] ?? { abonnement: [], location: [], achat: [] };
+  const dureeMin = FILMS_DEMO.find((f) => f.id === filmId)?.dureeMin;
+  return { filmId, ...o, ...(dureeMin ? { dureeMin } : {}), majLe: maintenant };
+}

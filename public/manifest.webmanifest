@@ -1,0 +1,16 @@
+{
+  "name": "Carnet de films",
+  "short_name": "Carnet",
+  "description": "Ton carnet de films : à voir, vus, notés, et où les regarder.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#15131f",
+  "theme_color": "#1c1a2e",
+  "icons": [
+    { "src": "icons/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

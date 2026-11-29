@@ -1,8 +1,16 @@
-import type { Caracteristiques, FilmDetails, FilmResume, Genre } from "../types";
-import { CARACTERISTIQUES_DEMO, FILMS_DEMO, RECOMMANDATIONS_DEMO, rechercherDemo } from "./demo";
+import type { Caracteristiques, Disponibilite, FilmDetails, FilmResume, Genre, Plateforme } from "../types";
+import {
+  CARACTERISTIQUES_DEMO,
+  disponibiliteDemo,
+  FILMS_DEMO,
+  PLATEFORMES_DEMO,
+  RECOMMANDATIONS_DEMO,
+  rechercherDemo,
+} from "./demo";
 import { classer, clePiste, planPourToi, prochainLot, requetePiste, type Piste, type Profil, type Suggestion } from "../logic/gouts";
 import { GENRES_PAR_DEFAUT } from "./genres";
-import { requeteTmdb, type Source } from "../logic/decouverte";
+import { filtreDispoPossible, requeteTmdb, type Source } from "../logic/decouverte";
+import { dispoChezMoi } from "../logic/plateformes";
 
 export const MODE_DEMO: boolean = typeof __MODE_DEMO__ !== "undefined" ? __MODE_DEMO__ : true;
 
@@ -13,6 +21,11 @@ const IMAGES = "https://image.tmdb.org/t/p";
 
 export function urlAffiche(chemin: string | undefined, taille: "w185" | "w342" | "w500" = "w342") {
   return chemin ? `${IMAGES}/${taille}${chemin}` : undefined;
+}
+
+/** V5 : logo d'une plateforme. */
+export function urlLogo(chemin: string | undefined) {
+  return chemin ? `${IMAGES}/w92${chemin}` : undefined;
 }
 
 /** Forme brute renvoyée par TMDB (champs utilisés seulement). */
@@ -64,18 +77,27 @@ export interface PageFilms {
 }
 
 /** Une page (20 films) d'une liste, d'un genre ou d'une recherche. En mode démo : une seule page. */
-export async function chargerPage(source: Source, page: number, signal?: AbortSignal): Promise<PageFilms> {
+export async function chargerPage(
+  source: Source,
+  page: number,
+  signal?: AbortSignal,
+  plateformes?: readonly number[],
+): Promise<PageFilms> {
   if (MODE_DEMO) {
-    const films =
+    let films =
       source.type === "recherche"
         ? rechercherDemo(source.requete)
         : source.type === "genre"
           ? FILMS_DEMO.filter((f) => f.genreIds.includes(source.genreId))
           : FILMS_DEMO;
+    if (plateformes && plateformes.length > 0 && filtreDispoPossible(source)) {
+      const mes = new Set(plateformes);
+      films = films.filter((f) => dispoChezMoi(disponibiliteDemo(f.id, 0), mes));
+    }
     return { films, page: 1, totalPages: 1 };
   }
   if (source.type === "recherche" && !source.requete.trim()) return { films: [], page: 1, totalPages: 0 };
-  const { chemin, params } = requeteTmdb(source, page);
+  const { chemin, params } = requeteTmdb(source, page, plateformes);
   const data = await appel<{ results: TmdbFilm[]; page: number; total_pages: number }>(chemin, params, signal);
   return { films: data.results.map(versFilm), page: data.page, totalPages: data.total_pages };
 }
@@ -144,6 +166,66 @@ export async function filmsPiste(p: Piste, signal?: AbortSignal): Promise<FilmRe
   const { chemin, params } = requetePiste(p);
   const data = await appel<{ results: TmdbFilm[] }>(chemin, params, signal);
   return data.results.map(versFilm);
+}
+
+/** Plateforme telle que renvoyée par TMDB (offres d'un film ou liste des plateformes). */
+export interface TmdbPlateforme {
+  provider_id: number;
+  provider_name: string;
+  logo_path?: string | null;
+  display_priority?: number;
+  display_priorities?: Record<string, number>;
+}
+
+/** Réponse de /movie/{id}?append_to_response=watch/providers (champs utilisés seulement). */
+export interface TmdbDisponibilite {
+  runtime?: number | null;
+  "watch/providers"?: {
+    results?: Record<string, { link?: string; flatrate?: TmdbPlateforme[]; rent?: TmdbPlateforme[]; buy?: TmdbPlateforme[] }>;
+  };
+}
+
+const versPlateforme = (p: TmdbPlateforme): Plateforme => ({
+  id: p.provider_id,
+  nom: p.provider_name,
+  ...(p.logo_path ? { logo: p.logo_path } : {}),
+});
+
+/** Trie par importance en France (display_priorities.FR, sinon display_priority) et retire les doublons. */
+const parPriorite = (l: TmdbPlateforme[]): Plateforme[] => {
+  const prio = (p: TmdbPlateforme) => p.display_priorities?.FR ?? p.display_priority ?? Number.MAX_SAFE_INTEGER;
+  const tries = [...l].sort((a, b) => prio(a) - prio(b));
+  return [...new Map(tries.map((p) => [p.provider_id, versPlateforme(p)])).values()];
+};
+
+/** V5 : offres en France et durée d'un film. */
+export function versDisponibilite(filmId: number, d: TmdbDisponibilite, maintenant: number): Disponibilite {
+  const fr = d["watch/providers"]?.results?.FR;
+  return {
+    filmId,
+    abonnement: parPriorite(fr?.flatrate ?? []),
+    location: parPriorite(fr?.rent ?? []),
+    achat: parPriorite(fr?.buy ?? []),
+    ...(fr?.link ? { lien: fr.link } : {}),
+    ...(d.runtime ? { dureeMin: d.runtime } : {}),
+    majLe: maintenant,
+  };
+}
+
+/** V5 : liste des plateformes disponibles en France, par importance. */
+export const versPlateformes = (results: TmdbPlateforme[]): Plateforme[] => parPriorite(results);
+
+export async function disponibiliteFilm(id: number, signal?: AbortSignal): Promise<Disponibilite> {
+  if (MODE_DEMO || id < 0) return disponibiliteDemo(id, Date.now());
+  const d = await appel<TmdbDisponibilite>(`/movie/${id}`, { append_to_response: "watch/providers" }, signal);
+  return versDisponibilite(id, d, Date.now());
+}
+
+/** Lève une erreur si TMDB ne répond pas : l'écran propose alors « Réessayer ». */
+export async function listePlateformes(signal?: AbortSignal): Promise<Plateforme[]> {
+  if (MODE_DEMO) return PLATEFORMES_DEMO;
+  const data = await appel<{ results: TmdbPlateforme[] }>("/watch/providers/movie", { watch_region: "FR" }, signal);
+  return versPlateformes(data.results);
 }
 
 /** Taille d'un lot : nombre de pistes interrogées à chaque chargement de « Pour toi ». */

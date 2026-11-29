@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import type { Caracteristiques, EntreeCarnet, EtatChargement, FilmResume } from "../types";
+import type { Caracteristiques, EntreeCarnet, EtatChargement, FilmResume, Plateforme } from "../types";
 import { chargerLotPourToi, chargerPage, MODE_DEMO, type PageFilms } from "../api/tmdb";
 import { assezDeGouts, construireProfil, planPourToi, prochainLot } from "../logic/gouts";
-import { cleSource, decoderChoix, fusionnerSansDoublons, genresParNom, LISTES } from "../logic/decouverte";
+import { cleSource, decoderChoix, filtreDispoPossible, fusionnerSansDoublons, genresParNom, LISTES } from "../logic/decouverte";
 import { estAnnulation } from "../logic/erreurs";
 import {
   ACTIONS_TRI,
@@ -18,6 +18,7 @@ import { db, poserStatut, restaurerEntree } from "../db";
 import { useAnalyseCaracteristiques } from "../hooks/useAnalyseCaracteristiques";
 import { useRaccourcisTri } from "../hooks/useRaccourcisTri";
 import { Affiche, Etoiles, LIBELLES } from "./FicheFilm";
+import { CaseDispo, raisonSansDispo } from "./Plateformes";
 
 const LIBELLE_ACTION: Record<ActionTri, { icone: string; texte: string }> = {
   ...LIBELLES,
@@ -32,12 +33,14 @@ interface Props {
   /** Gardé par App : le bouton Annuler survit à un changement d'onglet. */
   dernier: DernierTri | null;
   setDernier: (d: DernierTri | null) => void;
+  mes: Plateforme[];
+  onChoisirPlateformes: () => void;
 }
 
 /** V3 : suggestions tirées du profil de goûts. Gérée ici, pas dans les sources partagées avec Découvrir. */
 const POUR_TOI = "pour_toi";
 
-export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: dernierBrut, setDernier }: Props) {
+export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: dernierBrut, setDernier, mes, onChoisirPlateformes }: Props) {
   // « Pour toi » par défaut dès qu'il y a assez de goûts dans le carnet.
   const [choix, setChoixEtat] = useState(() => (assezDeGouts(parId.values()) ? POUR_TOI : "populaires"));
   const choixTouche = useRef(false);
@@ -47,7 +50,13 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
   };
   const pourToi = choix === POUR_TOI;
   const source = useMemo(() => decoderChoix(choix), [choix]);
-  const cle = pourToi ? POUR_TOI : cleSource(source);
+  const [dispo, setDispo] = useState(false);
+  const cleMes = mes.map((m) => m.id).join(",");
+  const plateformes = useMemo(
+    () => (dispo && cleMes && !pourToi && filtreDispoPossible(source) ? cleMes.split(",").map(Number) : undefined),
+    [dispo, cleMes, pourToi, source],
+  );
+  const cle = pourToi ? POUR_TOI : cleSource(source, plateformes);
 
   const [candidats, setCandidats] = useState<FilmResume[]>([]);
   const [page, setPage] = useState(0);
@@ -69,6 +78,7 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
   const dansCarnetRef = useRef(new Set<number>());
   const candidatsRef = useRef<FilmResume[]>([]);
   const sourceRef = useRef(source);
+  const plateformesRef = useRef(plateformes);
   const pageRef = useRef(0);
   const ctrlRef = useRef<AbortController | null>(null);
   const enCours = useRef(false);
@@ -121,7 +131,7 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
           });
           return { films: r.suggestions.map((sug) => sug.film), page: numero, totalPages: r.reste ? numero + 1 : numero };
         })
-      : chargerPage(sourceRef.current, numero, ctrl.signal);
+      : chargerPage(sourceRef.current, numero, ctrl.signal, plateformesRef.current);
     requete
       .then((r) => {
         if (ctrl.signal.aborted) return;
@@ -150,6 +160,7 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
     sourceRef.current = source;
+    plateformesRef.current = plateformes;
     pourToiRef.current = pourToi;
     pistesFaitesRef.current = new Set();
     setPlanVide(false);
@@ -279,6 +290,13 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
             </optgroup>
           </select>
         </label>
+        <CaseDispo
+          mes={mes}
+          coche={dispo}
+          onChange={setDispo}
+          onChoisir={onChoisirPlateformes}
+          impossible={pourToi ? "Pas de filtre sur « Pour toi »" : raisonSansDispo(source)}
+        />
       </div>
 
       {restantsAnalyse > 0 && (

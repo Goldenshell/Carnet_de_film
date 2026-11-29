@@ -1,13 +1,15 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { Caracteristiques, EntreeCarnet, FilmResume, Note, Reglage, Retrait, Statut } from "./types";
+import type { Caracteristiques, Disponibilite, EntreeCarnet, FilmResume, Note, Plateforme, Reglage, Retrait, Statut } from "./types";
 import { basculer, fusionner, lireImport, versExport } from "./logic/carnet";
 import { entreesDemarrage, REGLAGE_DEMARRAGE } from "./logic/tri";
+import { basculerPlateforme, lirePlateformes, REGLAGE_PLATEFORMES } from "./logic/plateformes";
 
 export class CarnetDB extends Dexie {
   entrees!: EntityTable<EntreeCarnet, "filmId">;
   reglages!: EntityTable<Reglage, "cle">;
   caracteristiques!: EntityTable<Caracteristiques, "filmId">;
   retraits!: EntityTable<Retrait, "filmId">;
+  disponibilites!: EntityTable<Disponibilite, "filmId">;
 
   constructor(nom = "carnet-de-film") {
     super(nom);
@@ -22,6 +24,14 @@ export class CarnetDB extends Dexie {
       reglages: "cle",
       caracteristiques: "filmId",
       retraits: "filmId",
+    });
+    // V5 : cache des offres de visionnage et des durées (7 jours). Hors sauvegarde JSON.
+    this.version(5).stores({
+      entrees: "filmId, statut, majLe",
+      reglages: "cle",
+      caracteristiques: "filmId",
+      retraits: "filmId",
+      disponibilites: "filmId",
     });
   }
 }
@@ -133,4 +143,27 @@ export async function validerDemarrage(films: FilmResume[], base: CarnetDB = db)
 /** V3 : met en cache les mots-clés et réalisateurs d'un film, récupérés sur TMDB. */
 export async function enregistrerCaracteristiques(c: Caracteristiques, base: CarnetDB = db) {
   await base.caracteristiques.put(c);
+}
+
+/** V5 : met en cache les offres et la durée d'un film. */
+export async function enregistrerDisponibilite(d: Disponibilite, base: CarnetDB = db) {
+  await base.disponibilites.put(d);
+}
+
+/** V5 : enregistre mes plateformes (réglage propre à l'appareil, hors sauvegarde JSON). */
+export async function poserPlateformes(liste: Plateforme[], base: CarnetDB = db) {
+  await base.reglages.put({ cle: REGLAGE_PLATEFORMES, valeur: lirePlateformes(liste) });
+}
+
+export async function lireMesPlateformes(base: CarnetDB = db): Promise<Plateforme[]> {
+  return lirePlateformes((await base.reglages.get(REGLAGE_PLATEFORMES))?.valeur);
+}
+
+/** V5 : coche ou décoche une de mes plateformes, d'après la valeur enregistrée (deux clics rapides ne s'écrasent pas). */
+export async function basculerMaPlateforme(p: Plateforme, base: CarnetDB = db) {
+  return base.transaction("rw", base.reglages, async () => {
+    const liste = basculerPlateforme(await lireMesPlateformes(base), p);
+    await poserPlateformes(liste, base);
+    return liste;
+  });
 }

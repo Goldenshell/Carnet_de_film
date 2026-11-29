@@ -1,4 +1,4 @@
-# Carnet de films — Cahier des charges (V1 à V4)
+# Carnet de films — Cahier des charges (V1 à V5)
 
 ## Objectif
 Application web personnelle pour suivre ses films. Chaque film est une fiche avec trois statuts :
@@ -16,6 +16,8 @@ Les statuts servent aussi de base au moteur de recommandation (V3).
 - API v3 : `https://api.themoviedb.org/3`, authentification par jeton « Read Access Token » (en-tête `Authorization: Bearer …`)
 - Langue : `language=fr-FR`, `include_adult=false`
 - Points d'accès utiles : `/search/movie`, `/genre/movie/list`, `/movie/{id}`, listes `/movie/popular`, `/movie/top_rated`, `/movie/now_playing`, `/movie/upcoming` (avec `region=FR`), `/discover/movie` (par genre)
+- V5 : `/movie/{id}?append_to_response=watch/providers` (durée et offres, on garde `results.FR`), `/watch/providers/movie?watch_region=FR` (liste des plateformes), `/discover/movie` avec `with_watch_providers`, `watch_region=FR` et `with_watch_monetization_types=flatrate`
+- Logos des plateformes : `https://image.tmdb.org/t/p/w92{logo_path}`
 - Résultats paginés par 20 ; TMDB refuse les pages au-delà de 500
 - Images : `https://image.tmdb.org/t/p/w342{poster_path}`
 - **Le jeton ne doit jamais être exposé dans le navigateur** :
@@ -23,6 +25,7 @@ Les statuts servent aussi de base au moteur de recommandation (V3).
   - en prod : un Cloudflare Worker dans `worker/` qui fait la même chose (avec cache des réponses)
 - **Mode démo** : si `TMDB_TOKEN` est absent, l'appli fonctionne avec un petit jeu de données local (fichier `src/api/demo.ts`), clairement signalé par un bandeau « Mode démo ».
 - **Attribution obligatoire** (conditions TMDB, usage non commercial) : section « À propos » avec le logo TMDB et la mention « This product uses the TMDB API but is not endorsed or certified by TMDB. »
+- V5 : les offres de visionnage viennent de **JustWatch** via TMDB. La mention « Données JustWatch » (avec un lien vers justwatch.com) accompagne chaque affichage d'offres, et figure dans « À propos ».
 
 ## Fonctionnalités V1
 1. **Recherche** de films (avec délai de frappe ~300 ms), résultats en grille de fiches
@@ -87,6 +90,34 @@ Les statuts servent aussi de base au moteur de recommandation (V3).
    - L'export reste possible quand le carnet est vide mais contient des retraits.
    - Limite connue : la fusion se fie à l'horloge de chaque appareil.
 
+## Fonctionnalités V5
+15. **Où voir le film en France** (fenêtre de détails)
+   - Bloc « Où le voir en France » sous le résumé, en trois groupes : **Abonnement**, **Location**, **Achat**. Chaque plateforme : logo et nom. Les plateformes cochées dans « Mes plateformes » sont mises en avant (« ✓ chez toi »).
+   - Aucune offre : « Pas d'offre de streaming connue en France pour ce film. » Échec du chargement : message discret, le reste de la fenêtre reste utilisable.
+   - Lien « Toutes les offres » vers la page TMDB du film (champ `link`), et mention « Données JustWatch ».
+   - Les offres et la durée sont gardées en cache local (table `disponibilites`) **7 jours** ; au-delà, elles sont redemandées. Hors connexion, le cache est affiché même périmé.
+16. **Mes plateformes** (fenêtre ouverte depuis l'en-tête, et depuis les filtres tant qu'aucune plateforme n'est choisie)
+   - Cases à cocher avec logo, dans l'ordre d'importance en France donné par TMDB : les 24 premières, puis « Afficher toutes les plateformes ». Les plateformes cochées restent en tête.
+   - Choix enregistré dans les réglages (`mesPlateformes`, avec id, nom et logo : l'affichage marche hors connexion). Si TMDB ne répond pas : « Liste des plateformes indisponible » avec « Réessayer » ; les plateformes déjà cochées restent affichées et décochables. Mode démo : plateformes de démo (ids négatifs, sans logo).
+   - Hors sauvegarde JSON (réglage propre à l'appareil).
+17. **Filtre « Dispo chez moi »** (inclus dans un de mes abonnements ; la location et l'achat ne comptent pas)
+   - Case à cocher, désactivée avec « Choisis d'abord tes plateformes » tant qu'aucune n'est cochée.
+   - **Découvrir et Trier** (listes et genres) : la requête passe par `/discover/movie` avec mes plateformes (`|` entre les ids), `watch_region=FR`, `with_watch_monetization_types=flatrate` ; tri par popularité (« Les mieux notés » : par note, avec au moins 300 votes ; genre : avec `with_genres`). Sans effet sur une recherche, « À l'affiche » et « Prochainement » : la case est alors désactivée avec une explication.
+   - **Trier, « ✨ Pour toi »** : pas de filtre (les recommandations TMDB ne sont pas filtrables) ; la case est désactivée avec une explication.
+   - Changer la case ou ses plateformes recharge la liste depuis la page 1.
+   - **Mon carnet** : filtre local d'après le cache des offres. Les offres manquantes ou périmées des films du carnet sont récupérées en arrière-plan (3 à la fois) tant que le filtre est actif, avec « Vérification des plateformes… encore N films ». Un film pas encore vérifié n'est pas affiché par le filtre.
+   - Mode démo : offres et durées fictives pour les 8 films (plateformes aux ids négatifs), filtrées localement ; chaque filtre écarte au moins un film.
+18. **Tirage au sort** (bouton « 🎲 Tirer au sort » dans Mon carnet, actif dès qu'un film « Ça me tente » existe)
+   - Fenêtre avec trois filtres : **durée maximale** (toutes, 1 h 30, 2 h, 2 h 30), **genre** (parmi les films « Ça me tente »), **dispo chez moi**. Le nombre de films candidats est affiché.
+   - La durée et les offres viennent du même cache, complété en arrière-plan pour les films « Ça me tente » pendant que la fenêtre est ouverte. Un film à la durée inconnue est écarté dès qu'une durée maximale est choisie.
+   - « Tirer un film » : un film au hasard parmi les candidats, affiché avec affiche, année, durée et ses plateformes d'abonnement. « Un autre » retire en évitant le film précédent (sauf s'il est le seul). « Voir la fiche » ouvre la fenêtre de détails.
+   - Aucun candidat : « Aucun film « Ça me tente » ne correspond à ces filtres. »
+19. **Appli installable (PWA) et hors connexion**
+   - `manifest.webmanifest` (nom, icônes 192 et 512 px, dont une « maskable », couleurs de l'appli, affichage `standalone`) et service worker écrit à la main (`public/sw.js`, sans dépendance), enregistré seulement en production.
+   - À l'installation du service worker : la page d'accueil et tous les fichiers `assets/` qu'elle référence sont mis en cache (l'appli s'ouvre hors connexion dès la deuxième visite). À l'activation : les anciens caches et les fichiers que la page ne référence plus sont supprimés.
+   - Navigation (toute adresse de l'appli) en « réseau d'abord », repli sur la page en cache ; fichiers `assets/` (noms hachés) en « cache d'abord ». Chemins relatifs : l'appli marche aussi dans un sous-dossier. Les appels TMDB et les images ne passent pas par le cache du service worker (le cache HTTP du navigateur s'en charge).
+   - Hors connexion : l'appli s'ouvre ; le carnet, les notes, les statistiques et le tirage (sur le cache) restent utilisables. Un bandeau « Hors connexion : ton carnet reste consultable » s'affiche. Une affiche qui ne charge pas est remplacée par le visuel de remplacement.
+
 ## Modèle de données
 ```ts
 type Statut = "vu" | "envie" | "pas_pour_moi";
@@ -141,7 +172,21 @@ interface ExportCarnet {
   retraits: Retrait[];   // seulement ceux qu'aucune entrée plus récente ne remplace
 }
 ```
-Chaque passage de version de la base (1 → 2 → 3 → 4) conserve le carnet, les réglages et le cache (testé). L'export JSON contient le carnet et les retraits ; le cache se reconstruit tout seul.
+```ts
+// V5 : table « disponibilites » (cache, clé filmId), base Dexie en version 5
+interface Plateforme { id: number; nom: string; logo?: string }  // provider TMDB
+interface Disponibilite {
+  filmId: number;        // clé primaire
+  abonnement: Plateforme[];
+  location: Plateforme[];
+  achat: Plateforme[];
+  lien?: string;         // page TMDB des offres
+  dureeMin?: number;
+  majLe: number;
+}
+// Réglage « mesPlateformes » : Plateforme[]
+```
+Chaque passage de version de la base (1 → 2 → 3 → 4 → 5) conserve le carnet, les réglages et le cache (testé). L'export JSON contient le carnet et les retraits ; le cache se reconstruit tout seul.
 
 ## Organisation du code
 ```
@@ -156,9 +201,12 @@ src/
   logic/gouts.ts     # fonctions pures V3 : profil de goûts, pistes, classement, explications (testées)
   logic/stats.ts     # fonctions pures V4 : statistiques du carnet (testées)
   logic/erreurs.ts   # fonction pure : reconnaître une requête annulée (testée)
-  hooks/             # hooks React de l'onglet Trier : analyse des goûts en arrière-plan, raccourcis clavier
-  components/        # FicheFilm, BoutonsStatut, Etoiles, Decouvrir, Carnet, Modales, Demarrage, Trier, Statistiques
+  logic/plateformes.ts # fonctions pures V5 : offres, filtre « Dispo chez moi », cache à rafraîchir (testées)
+  logic/tirage.ts    # fonctions pures V5 : candidats et tirage au sort (testées)
+  hooks/             # hooks React : analyse des goûts et offres en arrière-plan, raccourcis clavier, connexion
+  components/        # FicheFilm, BoutonsStatut, Etoiles, Decouvrir, Carnet, Modales, Demarrage, Trier, Statistiques, Plateformes, Tirage
   App.tsx, main.tsx, styles.css
+public/              # logo TMDB, manifest, icônes, service worker (sw.js)
 worker/              # proxy Cloudflare (prod)
 ```
 
@@ -184,5 +232,9 @@ worker/              # proxy Cloudflare (prod)
 - Mêmes commandes au vert ; tests sur `logic/stats.ts`, sur la fusion (règle du plus récent, retraits, film remis après retrait, égalité, fichiers v1 et v2), sur les retraits écrits par la base et sur la migration v3 → v4
 - Vérifié dans le navigateur en mode démo : onglet Statistiques (vide et rempli, largeur téléphone) et aller-retour d'une sauvegarde (changements locaux plus récents gardés, retrait propagé)
 
+## Critères de fin de V5
+- Mêmes commandes au vert ; tests sur `logic/plateformes.ts` et `logic/tirage.ts` (hasard injecté), sur la conversion des offres et de la liste des plateformes TMDB, sur la requête filtrée par plateformes, sur le réglage des plateformes et sur la migration v4 → v5
+- Vérifié dans le navigateur en mode démo : offres dans les détails, réglage des plateformes, filtre dans les trois onglets, tirage, largeur téléphone ; build de production servi localement, installable, et rouvert hors connexion
+
 ## Hors périmètre (pour plus tard)
-- V5 : où voir le film en France, tirage au sort, PWA installable, synchronisation automatique entre appareils (avec serveur)
+- V7 : synchronisation automatique entre appareils (avec serveur)

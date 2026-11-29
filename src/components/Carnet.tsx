@@ -1,15 +1,21 @@
 import { useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import type { EntreeCarnet, FilmResume, Genre } from "../types";
+import type { EntreeCarnet, FilmResume, Genre, Plateforme } from "../types";
 import { compterParStatut, filtrer, FILTRES_PAR_DEFAUT, trier, type FiltreStatut, type Filtres, type Tri } from "../logic/carnet";
 import { compterRetraits, exporterJson, importerJson } from "../db";
 import { FicheFilm, LIBELLES } from "./FicheFilm";
+import { filtrerDispo } from "../logic/plateformes";
+import { useCacheDisponibilites, useVerificationDisponibilites } from "../hooks/useOffres";
+import { CaseDispo } from "./Plateformes";
+import { ModaleTirage } from "./Tirage";
 
 interface Props {
   entrees: EntreeCarnet[];
   genres: Genre[];
   nomsGenres: Map<number, string>;
   onOuvrir: (f: FilmResume) => void;
+  mes: Plateforme[];
+  onChoisirPlateformes: () => void;
 }
 
 const ONGLETS: { valeur: FiltreStatut; texte: string }[] = [
@@ -19,7 +25,7 @@ const ONGLETS: { valeur: FiltreStatut; texte: string }[] = [
   { valeur: "pas_pour_moi", texte: `${LIBELLES.pas_pour_moi.icone} ${LIBELLES.pas_pour_moi.texte}` },
 ];
 
-export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
+export function Carnet({ entrees, genres, nomsGenres, onOuvrir, mes, onChoisirPlateformes }: Props) {
   const [filtres, setFiltres] = useState<Filtres>(FILTRES_PAR_DEFAUT);
   const [tri, setTri] = useState<Tri>("recent");
   const [message, setMessage] = useState("");
@@ -27,7 +33,20 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
   const nbRetraits = useLiveQuery(() => compterRetraits(), [], 0);
 
   const compteurs = useMemo(() => compterParStatut(entrees), [entrees]);
-  const affichees = useMemo(() => trier(filtrer(entrees, filtres), tri), [entrees, filtres, tri]);
+  const [dispo, setDispo] = useState(false);
+  const [tirage, setTirage] = useState(false);
+  const cache = useCacheDisponibilites();
+  const dispoActif = dispo && mes.length > 0;
+  const mesIds = useMemo(() => new Set(mes.map((m) => m.id)), [mes]);
+  const filtrees = useMemo(() => trier(filtrer(entrees, filtres), tri), [entrees, filtres, tri]);
+  // V5 : offres des films qui passent les autres filtres, récupérées en arrière-plan tant que la case est cochée.
+  const aVerifier = useMemo(() => (dispoActif ? filtrees.map((e) => e.filmId) : []), [dispoActif, filtrees]);
+  const verif = useVerificationDisponibilites(dispoActif, aVerifier, cache);
+  const affichees = useMemo(
+    () => (dispoActif ? filtrerDispo(filtrees, cache ?? new Map(), mesIds) : filtrees),
+    [dispoActif, filtrees, cache, mesIds],
+  );
+  const nbEnvie = compteurs.envie;
   // Seulement les genres présents dans le carnet
   const genresPresents = useMemo(() => {
     const ids = new Set(entrees.flatMap((e) => e.film.genreIds));
@@ -113,6 +132,16 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
             <option value="annee">Année de sortie</option>
           </select>
         </label>
+        <CaseDispo mes={mes} coche={dispo} onChange={setDispo} onChoisir={onChoisirPlateformes} />
+        <button
+          type="button"
+          className="bouton-principal"
+          onClick={() => setTirage(true)}
+          disabled={nbEnvie === 0}
+          title={nbEnvie === 0 ? "Ajoute d'abord des films « Ça me tente »" : undefined}
+        >
+          🎲 Tirer au sort
+        </button>
         <div className="sauvegarde">
           <button type="button" className="bouton-secondaire" onClick={() => void exporter()} disabled={!entrees.length && !nbRetraits}>
             ⬇ Exporter
@@ -143,6 +172,16 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
         </p>
       )}
 
+      {dispoActif && verif.restants > 0 && (
+        <p className="note-discrete" role="status">
+          Vérification des plateformes… encore {verif.restants} film{verif.restants > 1 ? "s" : ""}
+        </p>
+      )}
+      {dispoActif && verif.restants === 0 && verif.echecs > 0 && (
+        <p className="note-discrete" role="status">
+          {verif.echecs} film{verif.echecs > 1 ? "s" : ""} non vérifié{verif.echecs > 1 ? "s" : ""} (offres indisponibles).
+        </p>
+      )}
       {entrees.length === 0 ? (
         <p className="vide">Ton carnet est vide. Va dans « Découvrir » et clique sur un statut pour ajouter un film.</p>
       ) : affichees.length === 0 ? (
@@ -153,6 +192,23 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir }: Props) {
             <FicheFilm key={e.filmId} film={e.film} entree={e} genres={nomsGenres} onOuvrir={onOuvrir} />
           ))}
         </div>
+      )}
+      {tirage && (
+        <ModaleTirage
+          entrees={entrees}
+          genres={genres}
+          mes={mes}
+          cache={cache}
+          onOuvrir={(f) => {
+            setTirage(false);
+            onOuvrir(f);
+          }}
+          onChoisirPlateformes={() => {
+            setTirage(false);
+            onChoisirPlateformes();
+          }}
+          onFermer={() => setTirage(false)}
+        />
       )}
     </section>
   );

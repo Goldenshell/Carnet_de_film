@@ -183,7 +183,31 @@ kbd { margin-left: auto; font: inherit; font-size: 0.75rem; padding: 0 0.4em; bo
 .barre { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
 .barre-valeur { color: var(--texte-doux); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 
+/* V5 : offres, plateformes, tirage, hors connexion */
+.bandeau-hors-ligne { background: var(--surface-2); border: 1px solid var(--bordure); color: var(--texte); padding: 0.6rem 1rem; border-radius: var(--rayon); margin: 0 0 1.25rem; font-size: 0.92rem; }
+.case-dispo { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.88rem; }
+.case-dispo label { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; cursor: pointer; }
+.case-dispo label.desactivee { color: var(--texte-doux); cursor: not-allowed; }
+.case-dispo .note-discrete, .case-dispo .lien { font-size: 0.8rem; margin: 0; text-align: left; }
+.logo-plateforme { width: 28px; height: 28px; border-radius: 7px; flex: none; object-fit: cover; }
+.logo-vide { display: inline-grid; place-items: center; background: var(--surface-2); border: 1px solid var(--bordure); color: var(--texte-doux); font-weight: 700; font-size: 0.8rem; }
+.mention-justwatch { font-size: 0.8rem; margin: 0.5rem 0 0; }
+.ou-voir { margin-top: 1.25rem; }
+.ou-voir h3 { font-size: 1rem; margin: 0 0 0.5rem; }
+.groupe-offres h4 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texte-doux); margin: 0.6rem 0 0.3rem; }
+.groupe-offres ul, .liste-offres { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.groupe-offres li, .liste-offres li { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.55rem 0.25rem 0.25rem; border: 1px solid var(--bordure); border-radius: 10px; background: var(--surface-2); font-size: 0.85rem; }
+.groupe-offres li.chez-moi, .liste-offres li.chez-moi { border-color: var(--vu); background: rgba(var(--vu-rgb), 0.12); }
+.badge-chez-moi { color: var(--vu); font-weight: 700; font-size: 0.78rem; }
+.liste-plateformes { list-style: none; padding: 0; margin: 1rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.4rem; }
+.liste-plateformes label { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; border: 1px solid var(--bordure); border-radius: 10px; cursor: pointer; font-size: 0.9rem; }
+.liste-plateformes label.cochee { border-color: var(--accent); background: var(--surface-2); }
+.resultat-tirage { display: grid; grid-template-columns: 140px 1fr; gap: 1rem; margin-top: 1rem; align-items: start; }
+.resultat-tirage h3 { margin: 0 0 0.25rem; }
+.actions-tirage { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+
 @media (max-width: 560px) {
+  .resultat-tirage { grid-template-columns: 100px 1fr; }
   .tuiles { grid-template-columns: 1fr 1fr; }
   .navigation { gap: 0.1rem; }
   .carte-tri { grid-template-columns: 1fr; }

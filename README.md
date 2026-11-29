@@ -8,6 +8,10 @@ Les données restent dans ton navigateur (IndexedDB).
 - **✨ Pour toi** (dans Trier) : des suggestions tirées de tes goûts (genres, réalisateurs, mots-clés des films que tu as aimés), chacune expliquée : « Parce que tu as aimé… ».
 - **Mon carnet** : filtres, tri, notes, export et import JSON. L'import **fusionne** : pour passer d'un appareil à l'autre, exporte sur l'un et importe sur l'autre ; pour chaque film, la version la plus récente l'emporte, retraits compris.
 - **Statistiques** : compteurs, notes, genres les plus vus, films vus par décennie, réalisateurs les plus vus.
+- **Où le voir** : la fiche d'un film indique les plateformes qui le proposent en France (abonnement, location, achat), d'après JustWatch.
+- **Mes plateformes** : coche tes abonnements, puis la case « Dispo chez moi » ne garde que les films inclus dans l'un d'eux (Découvrir, Trier, Mon carnet).
+- **🎲 Tirer au sort** (dans Mon carnet) : un film « Ça me tente » au hasard, filtré par durée, genre et plateformes.
+- **Appli installable** : sur le site publié, le navigateur propose d'installer le carnet comme une appli ; il s'ouvre ensuite même hors connexion (le carnet reste consultable, un bandeau le signale).
 - Au premier lancement, un écran « Coche les films que tu connais » remplit le carnet en quelques clics (on peut le refaire depuis l'onglet Trier).
 
 Le cahier des charges complet est dans [`SPEC.md`](SPEC.md).
@@ -55,10 +59,11 @@ Le jeton n'est **jamais envoyé au navigateur**. En développement, le serveur V
 | `npm test` | Tests Vitest (logique, base de données, conversion TMDB) |
 | `npm run typecheck` | Vérification TypeScript |
 | `npm run build` | Build de production dans `dist/` |
+| `npx vite preview` | Sert le build de production (seul mode où le service worker, donc le hors connexion, est actif) |
 
 ## Déploiement
 
-L'appli est un site statique (`dist/`), à héberger par exemple sur Cloudflare Pages, Netlify ou GitHub Pages.
+L'appli est un site statique (`dist/`), à héberger par exemple sur Cloudflare Pages, Netlify ou GitHub Pages. Les chemins sont relatifs : elle marche aussi dans un sous-dossier. L'installation et le hors connexion demandent un site en HTTPS.
 En production, le jeton passe par un petit **Cloudflare Worker** (dossier `worker/`) :
 
 ```bash
@@ -86,8 +91,12 @@ src/
   logic/gouts.ts      Fonctions pures : profil de goûts, pistes « Pour toi », classement, explications
   logic/stats.ts      Fonctions pures : statistiques du carnet
   logic/erreurs.ts    Fonction pure : reconnaître une requête annulée
-  hooks/              Hooks React de Trier : analyse des goûts en arrière-plan, raccourcis clavier
-  components/         Interface (découvrir, trier, démarrage, carnet, statistiques, fiches, modales)
+  logic/plateformes.ts Fonctions pures : offres par type, « dispo chez moi », filtre des listes
+  logic/tirage.ts     Fonctions pures : candidats du tirage au sort (durée, genre, plateformes), tirage
+  hooks/              Hooks React : analyse des goûts, raccourcis clavier, offres de streaming, état de connexion
+  components/         Interface (découvrir, trier, démarrage, carnet, statistiques, fiches, modales, plateformes, tirage)
+public/sw.js          Service worker (page et fichiers de l'appli en cache, pour le hors connexion)
+public/manifest.webmanifest, public/icons/   Appli installable : nom, couleurs, icônes
 worker/               Proxy Cloudflare pour la production
 ```
 
@@ -95,7 +104,9 @@ worker/               Proxy Cloudflare pour la production
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 La fenêtre « À propos » affiche le logo officiel TMDB (`public/tmdb-logo.svg`, variante « Alt short (blue) » de [la page des logos TMDB](https://www.themoviedb.org/about/logos-attribution)), comme l'exigent les conditions d'utilisation de l'API.
+Les offres de streaming viennent de [JustWatch](https://www.justwatch.com/), via TMDB ; la fiche et la fenêtre « À propos » le mentionnent.
 
 ## Prochaines étapes
 
-- **V5** : où voir le film en France, tirage au sort, appli installable (PWA), synchronisation automatique entre appareils (avec serveur).
+- Distribution (acteurs) et réalisateur dans la fiche d'un film.
+- Synchronisation automatique entre appareils (demande un serveur).

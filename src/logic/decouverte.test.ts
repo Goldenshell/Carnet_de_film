@@ -4,6 +4,7 @@ import {
   aUnePageSuivante,
   cleSource,
   decoderChoix,
+  filtreDispoPossible,
   fusionnerSansDoublons,
   genresParNom,
   libelleSource,
@@ -54,6 +55,27 @@ describe("cleSource", () => {
     ];
     expect(new Set(cles).size).toBe(cles.length);
   });
+
+  it("inclut le filtre et les plateformes triées, seulement quand le filtre s'applique", () => {
+    expect(cleSource({ type: "populaires" }, [])).toBe(cleSource({ type: "populaires" }));
+    expect(cleSource({ type: "populaires" }, [119, 8])).toBe(cleSource({ type: "populaires" }, [8, 119, 8]));
+    expect(cleSource({ type: "populaires" }, [8])).not.toBe(cleSource({ type: "populaires" }));
+    expect(cleSource({ type: "populaires" }, [8])).not.toBe(cleSource({ type: "populaires" }, [8, 119]));
+    expect(cleSource({ type: "genre", genreId: 35 }, [8])).not.toBe(cleSource({ type: "genre", genreId: 35 }));
+    expect(cleSource({ type: "a_l_affiche" }, [8])).toBe(cleSource({ type: "a_l_affiche" }));
+    expect(cleSource({ type: "recherche", requete: "x" }, [8])).toBe(cleSource({ type: "recherche", requete: "x" }));
+  });
+});
+
+describe("filtreDispoPossible", () => {
+  it("vaut pour les populaires, les mieux notés et les genres", () => {
+    expect(filtreDispoPossible({ type: "populaires" })).toBe(true);
+    expect(filtreDispoPossible({ type: "mieux_notes" })).toBe(true);
+    expect(filtreDispoPossible({ type: "genre", genreId: 1 })).toBe(true);
+    expect(filtreDispoPossible({ type: "a_l_affiche" })).toBe(false);
+    expect(filtreDispoPossible({ type: "prochainement" })).toBe(false);
+    expect(filtreDispoPossible({ type: "recherche", requete: "x" })).toBe(false);
+  });
 });
 
 describe("libelleSource", () => {
@@ -85,6 +107,32 @@ describe("requeteTmdb", () => {
       chemin: "/search/movie",
       params: { query: "dune", include_adult: "false", page: "4" },
     });
+  });
+
+  it("filtre par mes plateformes d'abonnement via discover", () => {
+    expect(requeteTmdb({ type: "populaires" }, 2, [119, 8])).toEqual({
+      chemin: "/discover/movie",
+      params: {
+        with_watch_providers: "8|119",
+        watch_region: "FR",
+        with_watch_monetization_types: "flatrate",
+        sort_by: "popularity.desc",
+        include_adult: "false",
+        page: "2",
+      },
+    });
+    const notes = requeteTmdb({ type: "mieux_notes" }, 1, [8]).params;
+    expect(notes.sort_by).toBe("vote_average.desc");
+    expect(notes["vote_count.gte"]).toBe("300");
+    const genre = requeteTmdb({ type: "genre", genreId: 35 }, 1, [8]).params;
+    expect(genre.with_genres).toBe("35");
+    expect(genre.with_watch_providers).toBe("8");
+  });
+
+  it("ignore les plateformes quand le filtre ne s'applique pas ou qu'aucune n'est choisie", () => {
+    expect(requeteTmdb({ type: "a_l_affiche" }, 1, [8])).toEqual(requeteTmdb({ type: "a_l_affiche" }, 1));
+    expect(requeteTmdb({ type: "recherche", requete: "dune" }, 1, [8])).toEqual(requeteTmdb({ type: "recherche", requete: "dune" }, 1));
+    expect(requeteTmdb({ type: "populaires" }, 1, [])).toEqual(requeteTmdb({ type: "populaires" }, 1));
   });
 
   it("borne la page entre 1 et 500", () => {

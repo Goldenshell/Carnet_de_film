@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { EntreeCarnet, EtatChargement, FilmResume } from "../types";
+import type { EntreeCarnet, EtatChargement, FilmResume, Plateforme } from "../types";
 import { chargerPage, MODE_DEMO } from "../api/tmdb";
 import {
   aUnePageSuivante,
   cleSource,
   decoderChoix,
+  filtreDispoPossible,
   fusionnerSansDoublons,
   genresParNom,
   libelleSource,
@@ -13,6 +14,7 @@ import {
 } from "../logic/decouverte";
 import { estAnnulation } from "../logic/erreurs";
 import { FicheFilm } from "./FicheFilm";
+import { CaseDispo, raisonSansDispo } from "./Plateformes";
 
 function useDebounce<T>(valeur: T, delai: number) {
   const [v, setV] = useState(valeur);
@@ -27,9 +29,11 @@ interface Props {
   parId: Map<number, EntreeCarnet>;
   genres: Map<number, string>;
   onOuvrir: (f: FilmResume) => void;
+  mes: Plateforme[];
+  onChoisirPlateformes: () => void;
 }
 
-export function Decouvrir({ parId, genres, onOuvrir }: Props) {
+export function Decouvrir({ parId, genres, onOuvrir, mes, onChoisirPlateformes }: Props) {
   const [saisie, setSaisie] = useState("");
   const requete = useDebounce(saisie.trim(), 300);
   const [choix, setChoix] = useState("populaires");
@@ -37,7 +41,14 @@ export function Decouvrir({ parId, genres, onOuvrir }: Props) {
     () => (requete ? { type: "recherche", requete } : decoderChoix(choix)),
     [requete, choix],
   );
-  const cle = cleSource(source);
+  // V5 : « Dispo chez moi » ; la clé change avec la case et les plateformes, ce qui recharge depuis la page 1.
+  const [dispo, setDispo] = useState(false);
+  const cleMes = mes.map((m) => m.id).join(",");
+  const plateformes = useMemo(
+    () => (dispo && cleMes && filtreDispoPossible(source) ? cleMes.split(",").map(Number) : undefined),
+    [dispo, cleMes, source],
+  );
+  const cle = cleSource(source, plateformes);
 
   const [films, setFilms] = useState<FilmResume[]>([]);
   const [page, setPage] = useState(0);
@@ -48,6 +59,7 @@ export function Decouvrir({ parId, genres, onOuvrir }: Props) {
 
   // Refs : l'observateur et les promesses en vol doivent voir l'état courant, pas celui d'un ancien rendu.
   const sourceRef = useRef(source);
+  const plateformesRef = useRef(plateformes);
   const pageRef = useRef(0);
   const ctrlRef = useRef<AbortController | null>(null);
   const enCours = useRef(false);
@@ -59,7 +71,7 @@ export function Decouvrir({ parId, genres, onOuvrir }: Props) {
     enCours.current = true;
     setNumeroEnCours(numero);
     setEtat("chargement");
-    chargerPage(sourceRef.current, numero, ctrl.signal)
+    chargerPage(sourceRef.current, numero, ctrl.signal, plateformesRef.current)
       .then((r) => {
         if (ctrl.signal.aborted) return;
         pageRef.current = r.page;
@@ -85,6 +97,7 @@ export function Decouvrir({ parId, genres, onOuvrir }: Props) {
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
     sourceRef.current = source;
+    plateformesRef.current = plateformes;
     pageRef.current = 0;
     enCours.current = false;
     setPage(0);
@@ -155,6 +168,13 @@ export function Decouvrir({ parId, genres, onOuvrir }: Props) {
             </select>
           </label>
         )}
+        <CaseDispo
+          mes={mes}
+          coche={dispo}
+          onChange={setDispo}
+          onChoisir={onChoisirPlateformes}
+          impossible={raisonSansDispo(source)}
+        />
       </div>
       {etat === "erreur" && <p className="alerte">{erreur || "Le chargement a échoué."}</p>}
       {etat === "ok" && films.length === 0 && <p className="vide">Aucun film trouvé.</p>}

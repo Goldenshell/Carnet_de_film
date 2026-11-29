@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { EntreeCarnet, FilmDetails, FilmResume } from "../types";
+import type { Disponibilite, EntreeCarnet, FilmDetails, FilmResume, Plateforme } from "../types";
 import { detailsFilm, MODE_DEMO } from "../api/tmdb";
 import { estAnnulation } from "../logic/erreurs";
 import { Affiche, BoutonsStatut, Etoiles } from "./FicheFilm";
+import { useDisponibilite, type EtatOffres } from "../hooks/useOffres";
+import { LogoPlateforme, MentionJustWatch } from "./Plateformes";
 
-function Modale({ titre, onFermer, children }: { titre: string; onFermer: () => void; children: ReactNode }) {
+export function Modale({ titre, onFermer, children }: { titre: string; onFermer: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -28,19 +30,72 @@ function Modale({ titre, onFermer, children }: { titre: string; onFermer: () => 
   );
 }
 
-const formaterDuree = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+export const formaterDuree = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+
+const GROUPES: { cle: "abonnement" | "location" | "achat"; titre: string }[] = [
+  { cle: "abonnement", titre: "Abonnement" },
+  { cle: "location", titre: "Location" },
+  { cle: "achat", titre: "Achat" },
+];
+
+/** V5 : où voir le film en France (abonnement, location, achat), mes plateformes mises en avant. */
+function OuLeVoir({ dispo, etat, mes }: { dispo?: Disponibilite; etat: EtatOffres; mes: Set<number> }) {
+  const groupes = dispo ? GROUPES.filter((g) => dispo[g.cle].length > 0) : [];
+  return (
+    <section className="ou-voir" aria-labelledby="titre-ou-voir">
+      <h3 id="titre-ou-voir">Où le voir en France</h3>
+      {!dispo ? (
+        <p className="note-discrete">
+          {etat === "erreur" ? "Offres de streaming indisponibles pour le moment." : "Recherche des offres…"}
+        </p>
+      ) : groupes.length === 0 ? (
+        <p className="note-discrete">Pas d'offre de streaming connue en France pour ce film.</p>
+      ) : (
+        groupes.map((g) => (
+          <div key={g.cle} className="groupe-offres">
+            <h4>{g.titre}</h4>
+            <ul>
+              {dispo[g.cle].map((p: Plateforme) => {
+                const chezMoi = g.cle === "abonnement" && mes.has(p.id);
+                return (
+                  <li key={p.id} className={chezMoi ? "chez-moi" : undefined}>
+                    <LogoPlateforme p={p} />
+                    <span>{p.nom}</span>
+                    {chezMoi && <span className="badge-chez-moi">✓ chez toi</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))
+      )}
+      {dispo?.lien && (
+        <p className="note-discrete">
+          <a href={dispo.lien} target="_blank" rel="noreferrer">
+            Toutes les offres
+          </a>
+        </p>
+      )}
+      <MentionJustWatch />
+    </section>
+  );
+}
 
 export function ModaleDetails({
   film,
   entree,
   genres,
+  mes,
   onFermer,
 }: {
   film: FilmResume;
   entree?: EntreeCarnet;
   genres: Map<number, string>;
+  mes: Plateforme[];
   onFermer: () => void;
 }) {
+  const { dispo, etat } = useDisponibilite(film.id);
+  const mesIds = new Set(mes.map((m) => m.id));
   const [details, setDetails] = useState<FilmDetails | undefined>();
   const [erreur, setErreur] = useState(false);
 
@@ -55,6 +110,7 @@ export function ModaleDetails({
   }, [film.id]);
 
   const f: FilmDetails = { ...film, ...details };
+  const duree = f.dureeMin ?? dispo?.dureeMin;
   return (
     <Modale titre={f.titre} onFermer={onFermer}>
       <div className="details">
@@ -62,7 +118,7 @@ export function ModaleDetails({
         <div>
           <h2>{f.titre}</h2>
           <p className="fiche-meta">
-            {[f.annee, f.dureeMin ? formaterDuree(f.dureeMin) : null, f.titreOriginal].filter(Boolean).join(" · ")}
+            {[f.annee, duree ? formaterDuree(duree) : null, f.titreOriginal].filter(Boolean).join(" · ")}
           </p>
           <ul className="genres">
             {f.genreIds.map((id) => genres.get(id) && <li key={id}>{genres.get(id)}</li>)}
@@ -71,6 +127,7 @@ export function ModaleDetails({
           {erreur && <p className="note-discrete">Détails complémentaires indisponibles pour le moment.</p>}
           <BoutonsStatut film={film} entree={entree} />
           {entree?.statut === "vu" && <Etoiles entree={entree} />}
+          <OuLeVoir dispo={dispo} etat={etat} mes={mesIds} />
         </div>
       </div>
     </Modale>
@@ -97,6 +154,13 @@ export function ModaleAPropos({ onFermer }: { onFermer: () => void }) {
           .
         </p>
       </div>
+      <p>
+        Offres de streaming en France :{" "}
+        <a href="https://www.justwatch.com/fr" target="_blank" rel="noreferrer">
+          données JustWatch
+        </a>
+        , via TMDB.
+      </p>
       {MODE_DEMO && (
         <p className="note-discrete">
           Mode démo actif : ajoute ton jeton TMDB dans <code>.env.local</code> pour chercher parmi tous les films.
