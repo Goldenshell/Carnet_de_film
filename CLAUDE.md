@@ -13,9 +13,12 @@
 - Lint : aucun configuré
 
 ## Règles
+- Au début d'une tâche, lis `WORKSTATE.md` (et `TASK.md`) à la racine s'ils existent.
+- Pour un bug, reproduis-le avant de modifier le code, et écris le critère de « terminé » comme un comportement observable.
 - Utilise l'agent `perso:recherche` pour chercher dans le repo.
 - Avant de dire qu'une tâche est finie, suis le skill `perso:verifier-avant-fin` (relecture par l'agent `perso:audit`, avec la liste des fichiers modifiés).
-- Consulte l'advisor avant de valider un plan, quand une même erreur revient deux fois, et avant de déclarer la tâche finie. Pas pour les tâches triviales.
+- Pour une tâche qui touche plus de 2-3 fichiers ou dont l'approche n'est pas claire, propose de passer en mode plan (Opus) avant de coder.
+- Si une même erreur revient deux fois, arrête-toi et expose le blocage (critère qui échoue, pistes écartées) au lieu de réessayer au hasard.
 - N'utilise jamais Fable ni une variante 1M de contexte.
 - Ne commit et ne push jamais sans demande explicite.
 - `SPEC.md` fait foi ; interface en français.
