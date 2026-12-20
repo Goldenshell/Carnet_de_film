@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import type { EntreeCarnet, FilmResume, Genre, Plateforme } from "../types";
+import type { Disponibilite, EntreeCarnet, FilmResume, Genre, Plateforme } from "../types";
 import { compterParStatut, filtrer, FILTRES_PAR_DEFAUT, trier, type FiltreStatut, type Filtres, type Tri } from "../logic/carnet";
 import { compterRetraits, exporterJson, importerJson } from "../db";
-import { FicheFilm, LIBELLES } from "./FicheFilm";
-import { filtrerDispo } from "../logic/plateformes";
+import { Affiche, FicheFilm, LIBELLES } from "./FicheFilm";
+import { dispoChezToi, filtrerDispo, plateformesChezMoi } from "../logic/plateformes";
 import { useCacheDisponibilites, useVerificationDisponibilites } from "../hooks/useOffres";
-import { CaseDispo } from "./Plateformes";
+import { CaseDispo, LogoPlateforme, MentionJustWatch } from "./Plateformes";
 import { ModaleTirage } from "./Tirage";
 
 interface Props {
@@ -25,6 +25,63 @@ const ONGLETS: { valeur: FiltreStatut; texte: string }[] = [
   { valeur: "pas_pour_moi", texte: `${LIBELLES.pas_pour_moi.icone} ${LIBELLES.pas_pour_moi.texte}` },
 ];
 
+/** Nombre de films montrés dans l'encart « Dispo chez toi ». */
+const ENCART_MAX = 6;
+
+/** V6 : films « Ça me tente » inclus dans mes abonnements, en haut du carnet. */
+function EncartDispoChezToi({
+  films,
+  cache,
+  mesIds,
+  restants,
+  onOuvrir,
+  onToutVoir,
+}: {
+  films: EntreeCarnet[];
+  cache: Map<number, Disponibilite>;
+  mesIds: Set<number>;
+  restants: number;
+  onOuvrir: (f: FilmResume) => void;
+  onToutVoir: () => void;
+}) {
+  if (films.length === 0 && restants === 0) return null;
+  return (
+    <section className="encart-dispo" aria-labelledby="titre-encart-dispo">
+      <div className="encart-entete">
+        <h3 id="titre-encart-dispo">💛 Dispo chez toi</h3>
+        {films.length > 0 && (
+          <button type="button" className="lien" onClick={onToutVoir}>
+            Tout voir{films.length > ENCART_MAX ? ` (${films.length})` : ""}
+          </button>
+        )}
+      </div>
+      {restants > 0 && (
+        <p className="note-discrete" role="status">
+          Vérification des offres… ({restants} restant{restants > 1 ? "s" : ""})
+        </p>
+      )}
+      {films.length > 0 && (
+        <ul className="encart-films">
+          {films.slice(0, ENCART_MAX).map((e) => (
+            <li key={e.filmId}>
+              <button type="button" className="encart-film" onClick={() => onOuvrir(e.film)}>
+                <Affiche film={e.film} taille="w185" />
+                <span className="encart-titre">{e.film.titre}</span>
+                <span className="encart-logos">
+                  {plateformesChezMoi(cache.get(e.filmId), mesIds).map((p) => (
+                    <LogoPlateforme key={p.id} p={p} />
+                  ))}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <MentionJustWatch />
+    </section>
+  );
+}
+
 export function Carnet({ entrees, genres, nomsGenres, onOuvrir, mes, onChoisirPlateformes }: Props) {
   const [filtres, setFiltres] = useState<Filtres>(FILTRES_PAR_DEFAUT);
   const [tri, setTri] = useState<Tri>("recent");
@@ -40,8 +97,19 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir, mes, onChoisirPl
   const mesIds = useMemo(() => new Set(mes.map((m) => m.id)), [mes]);
   const filtrees = useMemo(() => trier(filtrer(entrees, filtres), tri), [entrees, filtres, tri]);
   // V5 : offres des films qui passent les autres filtres, récupérées en arrière-plan tant que la case est cochée.
-  const aVerifier = useMemo(() => (dispoActif ? filtrees.map((e) => e.filmId) : []), [dispoActif, filtrees]);
-  const verif = useVerificationDisponibilites(dispoActif, aVerifier, cache);
+  // V6 : et, dès que des plateformes sont choisies, celles des films « Ça me tente » (encart « Dispo chez toi »).
+  // Une seule vérification pour les deux, pour ne jamais demander deux fois le même film.
+  const avecPlateformes = mes.length > 0;
+  const aVerifier = useMemo(() => {
+    if (!avecPlateformes) return [];
+    const ids = entrees.filter((e) => e.statut === "envie").map((e) => e.filmId);
+    return dispoActif ? [...new Set([...ids, ...filtrees.map((e) => e.filmId)])] : ids;
+  }, [avecPlateformes, entrees, dispoActif, filtrees]);
+  const verif = useVerificationDisponibilites(avecPlateformes, aVerifier, cache);
+  const encart = useMemo(
+    () => (avecPlateformes && cache ? dispoChezToi(entrees, cache, mesIds) : []),
+    [avecPlateformes, cache, entrees, mesIds],
+  );
   const affichees = useMemo(
     () => (dispoActif ? filtrerDispo(filtrees, cache ?? new Map(), mesIds) : filtrees),
     [dispoActif, filtrees, cache, mesIds],
@@ -85,6 +153,19 @@ export function Carnet({ entrees, genres, nomsGenres, onOuvrir, mes, onChoisirPl
       <h2 id="titre-carnet" className="sr-only">
         Mon carnet
       </h2>
+      {avecPlateformes && cache && !dispoActif && (
+        <EncartDispoChezToi
+          films={encart}
+          cache={cache}
+          mesIds={mesIds}
+          restants={verif.restants}
+          onOuvrir={onOuvrir}
+          onToutVoir={() => {
+            setFiltres({ ...FILTRES_PAR_DEFAUT, statut: "envie" });
+            setDispo(true);
+          }}
+        />
+      )}
       <div className="onglets-statut" role="group" aria-label="Filtrer par statut">
         {ONGLETS.map((o) => (
           <button

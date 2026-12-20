@@ -79,3 +79,11 @@ export function dispoChezMoi(d: Disponibilite | undefined, mes: Set<number>): bo
 /** Filtre « Dispo chez moi » du carnet : un film pas encore vérifié n'est pas gardé. */
 export const filtrerDispo = (entrees: EntreeCarnet[], dispos: Map<number, Disponibilite>, mes: Set<number>) =>
   entrees.filter((e) => dispoChezMoi(dispos.get(e.filmId), mes) === true);
+
+/** V6 : encart « Dispo chez toi » : les films « Ça me tente » inclus dans mes abonnements, les plus récents d'abord. */
+export const dispoChezToi = (entrees: EntreeCarnet[], dispos: Map<number, Disponibilite>, mes: Set<number>) =>
+  filtrerDispo(
+    entrees.filter((e) => e.statut === "envie"),
+    dispos,
+    mes,
+  ).sort((a, b) => b.majLe - a.majLe);

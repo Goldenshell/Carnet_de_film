@@ -207,6 +207,31 @@ kbd { margin-left: auto; font: inherit; font-size: 0.75rem; padding: 0 0.4em; bo
 .resultat-tirage h3 { margin: 0 0 0.25rem; }
 .actions-tirage { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 
+/* V6 : journal, note perso, encart « Dispo chez toi » */
+.erreur-champ { color: #ffb4bc; font-size: 0.85rem; margin: 0.4rem 0 0; }
+.fiche-vu-le { margin: 0.2rem 0 0; color: var(--texte-doux); font-size: 0.8rem; }
+.journal, .note-perso { margin-top: 1.25rem; }
+.journal h3, .note-perso h3 { font-size: 1rem; margin: 0 0 0.5rem; }
+.visionnages { list-style: none; padding: 0; margin: 0 0 0.5rem; display: grid; gap: 0.35rem; }
+.visionnage { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.visionnage label { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+.visionnage label span { min-width: 4.2rem; color: var(--texte-doux); }
+.journal input[type="date"], .note-perso textarea { background: var(--surface-2); color: var(--texte); border: 1px solid var(--bordure); border-radius: 10px; padding: 0.35rem 0.55rem; font: inherit; color-scheme: dark; }
+.journal-actions, .journal-ajout { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.note-perso label { display: block; }
+.note-perso textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.compteur-caracteres { text-align: right; margin: 0.2rem 0 0; font-size: 0.78rem; }
+.stat-bloc h4 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texte-doux); margin: 0.8rem 0 0.4rem; }
+.encart-dispo { background: rgba(var(--envie-rgb), 0.08); border: 1px solid rgba(var(--envie-rgb), 0.35); border-radius: var(--rayon); padding: 0.8rem 1rem; margin: 0 0 1rem; }
+.encart-entete { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.encart-entete h3 { margin: 0 0 0.6rem; font-size: 1rem; }
+.encart-films { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.6rem; }
+.encart-film { display: flex; flex-direction: column; gap: 0.3rem; width: 100%; border: 0; background: none; padding: 0; color: var(--texte); text-align: left; cursor: pointer; }
+.encart-film .affiche { width: 100%; aspect-ratio: 2 / 3; border-radius: 10px; }
+.encart-titre { font-size: 0.85rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.encart-logos { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.encart-logos .logo-plateforme { width: 22px; height: 22px; border-radius: 5px; }
+
 @media (max-width: 560px) {
   .resultat-tirage { grid-template-columns: 100px 1fr; }
   .tuiles { grid-template-columns: 1fr 1fr; }
@@ -220,6 +245,8 @@ kbd { margin-left: auto; font: inherit; font-size: 0.75rem; padding: 0 0.4em; bo
   .details { grid-template-columns: 1fr; }
   .details .affiche { max-width: 200px; }
   .sauvegarde { margin-left: 0; }
+  .encart-films { grid-template-columns: repeat(3, 1fr); }
+  .encart-films li:nth-child(n+4) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

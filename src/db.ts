@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import type { Caracteristiques, Disponibilite, EntreeCarnet, FilmResume, Note, Plateforme, Reglage, Retrait, Statut } from "./types";
 import { basculer, fusionner, lireImport, versExport } from "./logic/carnet";
 import { entreesDemarrage, REGLAGE_DEMARRAGE } from "./logic/tri";
+import { ajouterJour, changerJour, estJourValide, jourLocal, normaliserCommentaire, retirerJour } from "./logic/journal";
 import { basculerPlateforme, lirePlateformes, REGLAGE_PLATEFORMES } from "./logic/plateformes";
 
 export class CarnetDB extends Dexie {
@@ -60,6 +61,57 @@ export async function noter(filmId: number, note: Note, base: CarnetDB = db) {
     } else {
       e.note = note;
     }
+    e.majLe = Date.now();
+    await base.entrees.put(e);
+  });
+}
+
+export type ResultatVisionnage = "ok" | "date_invalide" | "doublon" | "pas_vu";
+
+/**
+ * V6 : change les dates de visionnage d'un film « vu ». Refuse si le film n'est pas « vu », si une nouvelle
+ * date est invalide ou dans le futur, ou si elle est déjà dans le journal (deux visionnages ne se fusionnent
+ * jamais en silence). Sans date restante, le film repasse en « date inconnue ».
+ */
+async function modifierVisionnages(
+  filmId: number,
+  nouveaux: string[],
+  changer: (jours: string[]) => string[],
+  base: CarnetDB,
+): Promise<ResultatVisionnage> {
+  const maintenant = Date.now();
+  if (!nouveaux.every((j) => estJourValide(j, jourLocal(maintenant)))) return "date_invalide";
+  return base.transaction("rw", base.entrees, async (): Promise<ResultatVisionnage> => {
+    const e = await base.entrees.get(filmId);
+    if (!e || e.statut !== "vu") return "pas_vu";
+    if (nouveaux.some((j) => e.vuesLe?.includes(j))) return "doublon";
+    const jours = changer(e.vuesLe ?? []);
+    if (jours.length) e.vuesLe = jours;
+    else delete e.vuesLe;
+    e.majLe = maintenant;
+    await base.entrees.put(e);
+    return "ok";
+  });
+}
+
+export const ajouterVisionnage = (filmId: number, jour: string, base: CarnetDB = db) =>
+  modifierVisionnages(filmId, [jour], (j) => ajouterJour(j, jour), base);
+
+export const changerVisionnage = async (filmId: number, ancien: string, nouveau: string, base: CarnetDB = db) =>
+  ancien === nouveau ? "ok" : modifierVisionnages(filmId, [nouveau], (j) => changerJour(j, ancien, nouveau), base);
+
+export const retirerVisionnage = (filmId: number, jour: string, base: CarnetDB = db) =>
+  modifierVisionnages(filmId, [], (j) => retirerJour(j, jour), base);
+
+/** V6 : enregistre la note perso d'un film du carnet (vide = effacée). Ne touche à rien si elle n'a pas changé. */
+export async function commenter(filmId: number, texte: string, base: CarnetDB = db) {
+  return base.transaction("rw", base.entrees, async () => {
+    const e = await base.entrees.get(filmId);
+    if (!e) return;
+    const commentaire = normaliserCommentaire(texte);
+    if (commentaire === e.commentaire) return;
+    if (commentaire) e.commentaire = commentaire;
+    else delete e.commentaire;
     e.majLe = Date.now();
     await base.entrees.put(e);
   });

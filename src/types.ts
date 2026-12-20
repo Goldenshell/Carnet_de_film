@@ -44,6 +44,10 @@ export interface EntreeCarnet {
   statut: Statut;
   /** Seulement si statut === "vu" */
   note?: Note;
+  /** V6 : jours de visionnage "AAAA-MM-JJ", triés, sans doublon. Seulement si statut === "vu" ; absent = date inconnue */
+  vuesLe?: string[];
+  /** V6 : note perso (500 caractères max), quel que soit le statut */
+  commentaire?: string;
   /** Timestamp de la dernière modification */
   majLe: number;
   /** Instantané du film, pour afficher le carnet hors ligne */

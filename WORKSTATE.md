@@ -3,23 +3,33 @@
 _Mis à jour le 2026-12-20._
 
 ## Tâche
-Résumés des films : repli sur le résumé anglais de TMDB quand il n'y a pas de version française, avec une mention « Résumé en anglais ».
+V6 : journal de visionnage (dates par film vu, note perso, bloc Journal des stats) et encart « 💛 Dispo chez toi » en haut de Mon carnet. Plan approuvé, détaillé dans SPEC.md (Fonctionnalités V6, Critères de fin de V6).
 
 ## Étape
-Terminée, commitée et poussée sur main.
+Terminée, non commitée. Relecture `perso:audit` : OK après 5 passes. Points GRAVE corrigés : dates en double fusionnées sans message ; écritures en base sans gestion d'erreur dans `Journal.tsx` (champ bloqué, note perdue sans message).
 
 ## Critères validés
-- Un film sans résumé français affiche le résumé anglais de TMDB (cartes, fenêtre de détail, Trier).
-- La mention « Résumé en anglais » n'apparaît que sous ces résumés.
-- La mention reste après « Ça me tente » + rechargement (Mon carnet) et à l'export/import.
-- Ouvrir la fiche d'un film du carnet n'efface plus son résumé, son affiche, son année ni son titre original si TMDB ne les renvoie pas.
-- Typecheck OK, 149 tests OK, relecture `perso:audit` : OK.
+- Typecheck OK, 170 tests OK, build OK.
+- Une erreur de la base affiche « Enregistrement impossible, réessaie. » ou « Note non enregistrée, réessaie. » au lieu d'échouer en silence.
+- Une date déjà notée est refusée à l'ajout et à la modification (« Cette date est déjà dans le journal. »), la base reste intacte.
+- Navigateur (avec TMDB) :
+  - « Date de visionnage inconnue » pour un film déjà vu ;
+  - « Vu aujourd'hui » puis ajout d'une date passée : dates triées, « Revu aujourd'hui » grisé le même jour ;
+  - date future refusée (« Date invalide ou dans le futur. ») ; modification d'une date ;
+  - carte « Vu 2 fois · dernière fois le … » ;
+  - note perso enregistrée même en fermant avec Échap, toujours là après rechargement ;
+  - passage en « Ça me tente » : dates effacées, note perso gardée ;
+  - stats Journal cohérentes ;
+  - encart : masqué sans plateformes ou sans film dispo, affiché avec un film Netflix, « Tout voir » → onglet « Ça me tente » + « Dispo chez moi » ;
+  - largeur téléphone ; console sans erreur de code.
+- Données de test du navigateur remises comme avant : plateformes décochées, Glass Onion retiré, Les Évadés vu sans date ni note.
 
 ## Décisions
-- Champ `resumeEnAnglais?: true` dans `FilmResume` (aussi dans SPEC.md), gardé dans la fiche enregistrée au carnet.
-- Repli dans `src/api/tmdb.ts` (`avecResumesAnglais`) : cache en mémoire, délai max de 4 s, jamais en mode démo.
-- Logique pure dans `src/logic/resumes.ts` (`idsSansResume`, `completerResumes`, `fusionnerDetails`).
-- Les films déjà au carnet sans résumé gardent leur fiche telle quelle.
+- Pas de nouvelle version Dexie : `vuesLe?` et `commentaire?` sont des champs non indexés. L'export reste en version 2.
+- Logique pure dans `src/logic/journal.ts`, `dispoChezToi` dans `src/logic/plateformes.ts`, composants dans `src/components/Journal.tsx`.
+- Une seule vérification des offres dans Carnet.tsx pour l'encart et le filtre, pour ne jamais demander deux fois le même film.
+- L'encart est masqué quand « Dispo chez moi » est coché (la liste montre déjà ces films).
 
 ## Prochaine action
-- Aucune. `.claude/launch.json` (config locale du serveur de dev) reste hors du dépôt.
+- Attendre la demande de commit. `.claude/launch.json` reste hors du dépôt.
+- Points mineurs laissés : `changerVisionnage` avec une ancienne date absente renvoie « ok » sans rien faire ; « Supprimer » ignore le résultat ; la date du jour des stats ne change pas si l'onglet reste ouvert après minuit ; un emoji compte pour 2 caractères dans la note perso ; pas de garde contre le double clic sur « Supprimer » ou « Revu aujourd'hui » (le second clic affiche juste un message).

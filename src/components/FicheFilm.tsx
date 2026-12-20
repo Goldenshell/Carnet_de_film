@@ -2,6 +2,7 @@ import { useState } from "react";
 import { STATUTS, type EntreeCarnet, type FilmResume, type Note, type Statut } from "../types";
 import { urlAffiche } from "../api/tmdb";
 import { basculerStatut, noter } from "../db";
+import { resumeVisionnages } from "../logic/journal";
 
 export const LIBELLES: Record<Statut, { icone: string; texte: string }> = {
   vu: { icone: "✅", texte: "Déjà vu" },
@@ -81,6 +82,7 @@ interface Props {
 
 export function FicheFilm({ film, entree, genres, onOuvrir }: Props) {
   const noms = film.genreIds.map((id) => genres.get(id)).filter(Boolean).slice(0, 3);
+  const vuLe = entree?.statut === "vu" ? resumeVisionnages(entree.vuesLe) : null;
   return (
     <article className={`fiche${entree ? ` fiche-${entree.statut}` : ""}`}>
       <button type="button" className="fiche-visuel" onClick={() => onOuvrir(film)} aria-label={`Détails de ${film.titre}`}>
@@ -104,6 +106,7 @@ export function FicheFilm({ film, entree, genres, onOuvrir }: Props) {
         <div className="fiche-actions">
           <BoutonsStatut film={film} entree={entree} />
           {entree?.statut === "vu" && <Etoiles entree={entree} />}
+          {vuLe && <p className="fiche-vu-le">{vuLe}</p>}
         </div>
       </div>
     </article>

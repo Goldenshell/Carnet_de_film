@@ -6,6 +6,7 @@ import { fusionnerDetails } from "../logic/resumes";
 import { Affiche, BoutonsStatut, Etoiles, MentionLangue } from "./FicheFilm";
 import { useDisponibilite, type EtatOffres } from "../hooks/useOffres";
 import { LogoPlateforme, MentionJustWatch } from "./Plateformes";
+import { JournalVisionnages, NotePerso } from "./Journal";
 
 export function Modale({ titre, onFermer, children }: { titre: string; onFermer: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -129,6 +130,8 @@ export function ModaleDetails({
           {erreur && <p className="note-discrete">Détails complémentaires indisponibles pour le moment.</p>}
           <BoutonsStatut film={film} entree={entree} />
           {entree?.statut === "vu" && <Etoiles entree={entree} />}
+          {entree?.statut === "vu" && <JournalVisionnages entree={entree} />}
+          {entree && <NotePerso key={entree.filmId} entree={entree} />}
           <OuLeVoir dispo={dispo} etat={etat} mes={mesIds} />
         </div>
       </div>

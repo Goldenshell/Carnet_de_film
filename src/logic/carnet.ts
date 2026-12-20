@@ -1,3 +1,4 @@
+import { estJourValide, jourLocal, normaliserCommentaire } from "./journal";
 import { STATUTS, type EntreeCarnet, type ExportCarnet, type FilmResume, type Note, type Retrait, type Statut } from "../types";
 
 export type FiltreStatut = Statut | "tous";
@@ -57,7 +58,7 @@ export function instantane(f: FilmResume): FilmResume {
 /**
  * Calcule la nouvelle entrée quand on clique sur un statut.
  * Recliquer sur le statut actif le retire (renvoie null).
- * La note n'est conservée que si le film reste « vu ».
+ * La note et les dates de visionnage ne sont conservées que si le film reste « vu » ; la note perso est toujours gardée.
  */
 export function basculer(
   existante: EntreeCarnet | undefined,
@@ -68,6 +69,8 @@ export function basculer(
   if (existante?.statut === statut) return null;
   const entree: EntreeCarnet = { filmId: film.id, statut, majLe: maintenant, film: instantane(film) };
   if (statut === "vu" && existante?.note) entree.note = existante.note;
+  if (statut === "vu" && existante?.vuesLe?.length) entree.vuesLe = [...existante.vuesLe];
+  if (existante?.commentaire) entree.commentaire = existante.commentaire;
   return entree;
 }
 
@@ -75,7 +78,7 @@ export function basculer(
 
 const estNote = (n: unknown): n is Note => n === 1 || n === 2 || n === 3 || n === 4 || n === 5;
 
-function valider(e: unknown): EntreeCarnet | null {
+function valider(e: unknown, aujourdhui: string): EntreeCarnet | null {
   if (typeof e !== "object" || e === null) return null;
   const x = e as Record<string, unknown>;
   const film = x.film as Record<string, unknown> | undefined;
@@ -99,6 +102,13 @@ function valider(e: unknown): EntreeCarnet | null {
     }),
   };
   if (entree.statut === "vu" && estNote(x.note)) entree.note = x.note;
+  if (entree.statut === "vu" && Array.isArray(x.vuesLe)) {
+    // Les dates invalides ou futures sont ignorées, les autres rangées sans doublon.
+    const jours = [...new Set(x.vuesLe.filter((j) => estJourValide(j, aujourdhui)))].sort();
+    if (jours.length) entree.vuesLe = jours;
+  }
+  const commentaire = normaliserCommentaire(x.commentaire);
+  if (commentaire) entree.commentaire = commentaire;
   return entree;
 }
 
@@ -126,7 +136,7 @@ export interface ResultatImport {
 }
 
 /** Lit une sauvegarde de version 1 (sans retraits) ou 2. Les éléments invalides sont comptés dans `ignorees`. */
-export function lireImport(texte: string): ResultatImport {
+export function lireImport(texte: string, aujourdhui = jourLocal(Date.now())): ResultatImport {
   let data: unknown;
   try {
     data = JSON.parse(texte);
@@ -139,7 +149,7 @@ export function lireImport(texte: string): ResultatImport {
   }
   const brutRetraits = (data as { retraits?: unknown }).retraits;
   const listeRetraits: unknown[] = Array.isArray(brutRetraits) ? brutRetraits : [];
-  const entrees = brut.map(valider).filter((e): e is EntreeCarnet => e !== null);
+  const entrees = brut.map((x) => valider(x, aujourdhui)).filter((e): e is EntreeCarnet => e !== null);
   const retraits = listeRetraits.map(validerRetrait).filter((r): r is Retrait => r !== null);
   return {
     entrees,

@@ -3,6 +3,7 @@ import type { Disponibilite, EntreeCarnet, Plateforme } from "../types";
 import {
   basculerPlateforme,
   dispoChezMoi,
+  dispoChezToi,
   DUREE_CACHE_DISPO_MS,
   estPerime,
   filmsAVerifier,
@@ -101,5 +102,18 @@ describe("filtrerDispo", () => {
       [2, dispo(2, [337])],
     ]);
     expect(filtrerDispo([entree(1), entree(2), entree(3)], dispos, new Set([8])).map((e) => e.filmId)).toEqual([1]);
+  });
+});
+
+describe("dispoChezToi", () => {
+  it("garde les films « Ça me tente » inclus dans mes abonnements, les plus récents d'abord", () => {
+    const dispos = new Map([
+      [1, dispo(1, [8])],
+      [2, dispo(2, [8])],
+      [3, dispo(3, [8])],
+      [4, dispo(4, [337])],
+    ]);
+    const entrees = [{ ...entree(1), majLe: 10 }, { ...entree(2, "vu"), majLe: 50 }, { ...entree(3), majLe: 30 }, entree(4), entree(5)];
+    expect(dispoChezToi(entrees, dispos, new Set([8])).map((e) => e.filmId)).toEqual([3, 1]);
   });
 });

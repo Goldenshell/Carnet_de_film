@@ -80,6 +80,15 @@ describe("basculer", () => {
     const r = basculer(undefined, { ...f, dureeMin: 120 } as FilmResume, "vu", 1);
     expect(r?.film).not.toHaveProperty("dureeMin");
   });
+  it("garde les dates de visionnage seulement si le film reste « vu », et la note perso toujours", () => {
+    const vu: EntreeCarnet = { ...e(f, "vu", 1, 4), vuesLe: ["2026-03-12"], commentaire: "Revoir en VO" };
+    const envie = basculer(vu, f, "envie", 100);
+    expect(envie?.vuesLe).toBeUndefined();
+    expect(envie?.commentaire).toBe("Revoir en VO");
+    const encoreVu = basculer({ ...vu, statut: "pas_pour_moi" }, f, "vu", 100);
+    expect(encoreVu?.vuesLe).toEqual(["2026-03-12"]);
+    expect(basculer(undefined, f, "vu", 100)?.vuesLe).toBeUndefined();
+  });
   it("garde la marque « résumé en anglais » dans l'instantané", () => {
     const r = basculer(undefined, { ...f, resume: "An overview.", resumeEnAnglais: true }, "envie", 1);
     expect(r?.film.resumeEnAnglais).toBe(true);
@@ -150,6 +159,24 @@ describe("import / export", () => {
     });
     const { entrees } = lireImport(texte);
     expect(entrees.map((x) => x.film.resumeEnAnglais)).toEqual([true, undefined, undefined]);
+  });
+  it("relit les dates de visionnage valides d'un film vu et la note perso", () => {
+    const base = { majLe: 1, film: { titre: "F", genreIds: [] } };
+    const texte = JSON.stringify({
+      application: "carnet-de-film",
+      version: 2,
+      entrees: [
+        { ...base, filmId: 1, film: { ...base.film, id: 1 }, statut: "vu", vuesLe: ["2026-03-12", "2025-01-01", "2026-03-12", "2027-01-01", "2026-02-30", 5], commentaire: "  Génial  " },
+        { ...base, filmId: 2, film: { ...base.film, id: 2 }, statut: "envie", vuesLe: ["2026-03-12"], commentaire: "   " },
+        { ...base, filmId: 3, film: { ...base.film, id: 3 }, statut: "vu", vuesLe: "2026-03-12" },
+      ],
+      retraits: [],
+    });
+    const { entrees } = lireImport(texte, "2026-12-20");
+    expect(entrees[0]).toMatchObject({ vuesLe: ["2025-01-01", "2026-03-12"], commentaire: "Génial" });
+    expect(entrees[1]).not.toHaveProperty("vuesLe");
+    expect(entrees[1]).not.toHaveProperty("commentaire");
+    expect(entrees[2]).not.toHaveProperty("vuesLe");
   });
   it("refuse un fichier qui n'est pas une sauvegarde", () => {
     expect(() => lireImport("pas du json")).toThrow(/JSON valide/);

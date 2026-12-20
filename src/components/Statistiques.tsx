@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { STATUTS, type Caracteristiques, type EntreeCarnet } from "../types";
 import { statistiques } from "../logic/stats";
+import { jourLocal, journal } from "../logic/journal";
 import { LIBELLES } from "./FicheFilm";
 
 interface Props {
@@ -39,6 +40,8 @@ function Barres({ lignes, titre }: { lignes: Ligne[]; titre: string }) {
 
 export function Statistiques({ entrees, nomsGenres, caracs }: Props) {
   const s = useMemo(() => statistiques(entrees, nomsGenres, caracs), [entrees, nomsGenres, caracs]);
+  const j = useMemo(() => journal(entrees, jourLocal(Date.now())), [entrees]);
+  const pl = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
   if (s.total === 0) {
     return (
@@ -123,6 +126,34 @@ export function Statistiques({ entrees, nomsGenres, caracs }: Props) {
               lignes={s.decennies.map((d) => ({ cle: d.decennie, libelle: `Années ${d.decennie}`, valeur: d.nb }))}
             />
           )}
+        </article>
+
+        <article className="stat-bloc stat-journal">
+          <h3>Journal</h3>
+          {j.visionnages === 0 ? (
+            <p className="stat-vide">Ajoute des dates de visionnage depuis la fiche d'un film vu.</p>
+          ) : (
+            <>
+              <p className="stat-resume">
+                {pl(j.visionnages, "visionnage")} daté{j.visionnages > 1 ? "s" : ""}, dont {pl(j.revisionnages, "revisionnage")}.
+              </p>
+              <h4>12 derniers mois</h4>
+              <Barres
+                titre="Visionnages des 12 derniers mois"
+                lignes={j.parMois.map((m) => ({ cle: m.mois, libelle: m.libelle, valeur: m.n }))}
+              />
+              {j.parAnnee.length > 1 && (
+                <>
+                  <h4>Par année</h4>
+                  <Barres
+                    titre="Visionnages par année"
+                    lignes={j.parAnnee.map((a) => ({ cle: a.annee, libelle: String(a.annee), valeur: a.n })).reverse()}
+                  />
+                </>
+              )}
+            </>
+          )}
+          {j.sansDate > 0 && <p className="stat-resume">{pl(j.sansDate, "film")} vu{j.sansDate > 1 ? "s" : ""} sans date.</p>}
         </article>
 
         <article className="stat-bloc">

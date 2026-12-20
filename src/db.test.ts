@@ -2,7 +2,11 @@ import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  ajouterVisionnage,
   ajouterVus,
+  changerVisionnage,
+  commenter,
+  retirerVisionnage,
   basculerStatut,
   CarnetDB,
   enregistrerCaracteristiques,
@@ -19,6 +23,7 @@ import {
   validerDemarrage,
 } from "./db";
 import { REGLAGE_DEMARRAGE } from "./logic/tri";
+import { jourLocal } from "./logic/journal";
 import type { FilmResume } from "./types";
 
 const film: FilmResume = { id: 42, titre: "La La Land", annee: 2016, genreIds: [10749] };
@@ -260,5 +265,59 @@ describe("V4 : synchronisation par fichier", () => {
     const sauvegarde = await exporterJson(base);
     expect(sauvegarde).not.toContain("Netflix");
     expect(sauvegarde).not.toContain("dureeMin");
+  });
+});
+
+describe("V6 : journal", () => {
+  it("ajoute, change et retire des dates de visionnage d'un film vu", async () => {
+    await basculerStatut(film, "vu", base);
+    expect((await base.entrees.get(42))?.vuesLe).toBeUndefined();
+    expect(await ajouterVisionnage(42, "2026-03-12", base)).toBe("ok");
+    expect(await ajouterVisionnage(42, "2026-03-12", base)).toBe("doublon");
+    await ajouterVisionnage(42, "2020-01-01", base);
+    expect((await base.entrees.get(42))?.vuesLe).toEqual(["2020-01-01", "2026-03-12"]);
+    await changerVisionnage(42, "2020-01-01", "2021-05-05", base);
+    expect((await base.entrees.get(42))?.vuesLe).toEqual(["2021-05-05", "2026-03-12"]);
+    // Changer une date vers une autre déjà notée ne fusionne pas les deux visionnages.
+    expect(await changerVisionnage(42, "2021-05-05", "2026-03-12", base)).toBe("doublon");
+    expect((await base.entrees.get(42))?.vuesLe).toEqual(["2021-05-05", "2026-03-12"]);
+    await retirerVisionnage(42, "2021-05-05", base);
+    await retirerVisionnage(42, "2026-03-12", base);
+    expect(await base.entrees.get(42)).not.toHaveProperty("vuesLe");
+  });
+
+  it("refuse une date future ou invalide, et un film qui n'est pas vu", async () => {
+    await basculerStatut(film, "vu", base);
+    const demain = jourLocal(Date.now() + 2 * 24 * 3600 * 1000);
+    expect(await ajouterVisionnage(42, demain, base)).toBe("date_invalide");
+    expect(await ajouterVisionnage(42, "2026-02-30", base)).toBe("date_invalide");
+    expect((await base.entrees.get(42))?.vuesLe).toBeUndefined();
+    await basculerStatut({ ...film, id: 7 }, "envie", base);
+    expect(await ajouterVisionnage(7, "2026-03-12", base)).toBe("pas_vu");
+  });
+
+  it("enregistre la note perso, l'efface si vide, et la garde au changement de statut", async () => {
+    await basculerStatut(film, "envie", base);
+    await commenter(42, "  Conseillé par Léa  ", base);
+    expect((await base.entrees.get(42))?.commentaire).toBe("Conseillé par Léa");
+    await basculerStatut(film, "vu", base);
+    expect((await base.entrees.get(42))?.commentaire).toBe("Conseillé par Léa");
+    await commenter(42, "   ", base);
+    expect(await base.entrees.get(42)).not.toHaveProperty("commentaire");
+  });
+
+  it("dates et note perso passent par l'export et l'import", async () => {
+    await basculerStatut(film, "vu", base);
+    await ajouterVisionnage(42, "2026-03-12", base);
+    await commenter(42, "Magnifique", base);
+    const texte = await exporterJson(base);
+    const autre = new CarnetDB(`test-${Math.random()}`);
+    try {
+      await importerJson(texte, autre);
+      expect(await autre.entrees.get(42)).toMatchObject({ vuesLe: ["2026-03-12"], commentaire: "Magnifique" });
+    } finally {
+      autre.close();
+      await Dexie.delete(autre.name);
+    }
   });
 });

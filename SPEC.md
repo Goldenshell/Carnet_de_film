@@ -1,4 +1,4 @@
-# Carnet de films — Cahier des charges (V1 à V5)
+# Carnet de films — Cahier des charges (V1 à V6)
 
 ## Objectif
 Application web personnelle pour suivre ses films. Chaque film est une fiche avec trois statuts :
@@ -118,6 +118,22 @@ Les statuts servent aussi de base au moteur de recommandation (V3).
    - Navigation (toute adresse de l'appli) en « réseau d'abord », repli sur la page en cache ; fichiers `assets/` (noms hachés) en « cache d'abord ». Chemins relatifs : l'appli marche aussi dans un sous-dossier. Les appels TMDB et les images ne passent pas par le cache du service worker (le cache HTTP du navigateur s'en charge).
    - Hors connexion : l'appli s'ouvre ; le carnet, les notes, les statistiques et le tirage (sur le cache) restent utilisables. Un bandeau « Hors connexion : ton carnet reste consultable » s'affiche. Une affiche qui ne charge pas est remplacée par le visuel de remplacement.
 
+## Fonctionnalités V6
+20. **Journal de visionnage** (fenêtre de détails d'un film « Déjà vu »)
+   - Section « Journal » : les dates de visionnage, la plus ancienne en « Vu le », les suivantes en « Revu le ». Chaque date se modifie (sélecteur de date, enregistrée à la sortie du champ) et se supprime.
+   - Bouton « Vu aujourd'hui » (« Revu aujourd'hui » s'il y a déjà une date), grisé si aujourd'hui est déjà noté ; « Ajouter une date » pour une date passée. Une date future ou invalide est refusée (« Date invalide ou dans le futur. »), une date déjà notée aussi (« Cette date est déjà dans le journal. ») : deux visionnages ne se fusionnent jamais.
+   - Sans date : « Date de visionnage inconnue ». Cliquer « Déjà vu » ne pose pas de date, et les films vus avant la V6 restent en date inconnue.
+   - Quitter « Déjà vu » efface les dates (comme la note) ; les remettre en « Déjà vu » repart sans date.
+   - Carte du carnet : sous les étoiles, « Vu le 12 mars 2026 » ou « Vu 3 fois · dernière fois le 12 mars 2026 » ; rien en date inconnue.
+21. **Ma note perso** : zone de texte (500 caractères max, compteur) dans la fenêtre de détails de tout film du carnet, enregistrée à la sortie du champ ou à la fermeture de la fenêtre ; gardée quand le statut change ; vide = effacée. Pas affichée sur la carte.
+22. **Statistiques : bloc « Journal »** : visionnages datés et revisionnages, barres des 12 derniers mois (mois sans visionnage compris), barres par année (dès qu'il y en a deux), « N films vus sans date ».
+23. **Encart « 💛 Dispo chez toi »** en haut de Mon carnet, si des plateformes sont choisies
+   - À l'ouverture du carnet, les offres des films « Ça me tente » sont vérifiées en arrière-plan (même cache de 7 jours et même vérification que le filtre « Dispo chez moi », jamais deux fois le même film).
+   - Jusqu'à 6 films inclus dans mes abonnements, les plus récemment modifiés d'abord, avec affiche, titre et logos de mes plateformes ; un clic ouvre la fenêtre de détails. « Tout voir » ouvre l'onglet « Ça me tente » avec « Dispo chez moi » coché.
+   - Pendant la vérification : « Vérification des offres… (N restants) ». Aucun film dispo et rien à vérifier : encart masqué. Mention JustWatch. Masqué aussi quand « Dispo chez moi » est déjà coché.
+   - Sans plateformes : pas d'encart, aucune requête.
+   - Sauvegardes : dates et note perso passent par l'export et l'import (format inchangé, version 2) ; à l'import, les dates invalides ou futures sont ignorées.
+
 ## Modèle de données
 ```ts
 type Statut = "vu" | "envie" | "pas_pour_moi";
@@ -137,6 +153,8 @@ interface EntreeCarnet {
   filmId: number;        // clé primaire
   statut: Statut;
   note?: 1 | 2 | 3 | 4 | 5; // seulement si statut === "vu"
+  vuesLe?: string[];     // V6 : jours de visionnage "AAAA-MM-JJ" (jour local), triés, sans doublon ; seulement si statut === "vu" ; absent = date inconnue
+  commentaire?: string;  // V6 : note perso, 500 caractères max, tous statuts
   majLe: number;         // timestamp
   film: FilmResume;      // instantané
 }
@@ -204,8 +222,10 @@ src/
   logic/erreurs.ts   # fonction pure : reconnaître une requête annulée (testée)
   logic/plateformes.ts # fonctions pures V5 : offres, filtre « Dispo chez moi », cache à rafraîchir (testées)
   logic/tirage.ts    # fonctions pures V5 : candidats et tirage au sort (testées)
+  logic/resumes.ts   # fonctions pures : repli sur les résumés anglais, fusion des détails (testées)
+  logic/journal.ts   # fonctions pures V6 : dates de visionnage, note perso, stats du journal (testées)
   hooks/             # hooks React : analyse des goûts et offres en arrière-plan, raccourcis clavier, connexion
-  components/        # FicheFilm, BoutonsStatut, Etoiles, Decouvrir, Carnet, Modales, Demarrage, Trier, Statistiques, Plateformes, Tirage
+  components/        # FicheFilm, BoutonsStatut, Etoiles, Decouvrir, Carnet, Modales, Demarrage, Trier, Statistiques, Plateformes, Tirage, Journal
   App.tsx, main.tsx, styles.css
 public/              # logo TMDB, manifest, icônes, service worker (sw.js)
 worker/              # proxy Cloudflare (prod)
@@ -237,5 +257,10 @@ worker/              # proxy Cloudflare (prod)
 - Mêmes commandes au vert ; tests sur `logic/plateformes.ts` et `logic/tirage.ts` (hasard injecté), sur la conversion des offres et de la liste des plateformes TMDB, sur la requête filtrée par plateformes, sur le réglage des plateformes et sur la migration v4 → v5
 - Vérifié dans le navigateur en mode démo : offres dans les détails, réglage des plateformes, filtre dans les trois onglets, tirage, largeur téléphone ; build de production servi localement, installable, et rouvert hors connexion
 
+## Critères de fin de V6
+- Mêmes commandes au vert ; tests sur `logic/journal.ts`, sur `basculer` et l'import (dates seulement si « vu », note perso gardée), sur `dispoChezToi` et sur les fonctions de la base (ajout, modification, retrait de dates, refus hors « vu » ou date future, note perso, aller-retour d'une sauvegarde). Pas de nouvelle version de base : champs non indexés.
+- Vérifié dans le navigateur en mode démo : journal (ajout, doublon refusé à l'ajout et à la modification, modification, suppression, date future refusée), carte, note perso après rechargement, bloc Journal des statistiques, encart « Dispo chez toi » (avec et sans plateformes), largeur téléphone
+
 ## Hors périmètre (pour plus tard)
 - V7 : synchronisation automatique entre appareils (avec serveur)
+- Journal : date posée automatiquement au clic « Déjà vu », signalement des films *nouvellement* disponibles, tri du carnet par date de visionnage
