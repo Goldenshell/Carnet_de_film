@@ -11,6 +11,7 @@ import { classer, clePiste, planPourToi, prochainLot, requetePiste, type Piste, 
 import { GENRES_PAR_DEFAUT } from "./genres";
 import { filtreDispoPossible, requeteTmdb, type Source } from "../logic/decouverte";
 import { dispoChezMoi } from "../logic/plateformes";
+import { completerResumes, idsSansResume } from "../logic/resumes";
 
 export const MODE_DEMO: boolean = typeof __MODE_DEMO__ !== "undefined" ? __MODE_DEMO__ : true;
 
@@ -70,6 +71,31 @@ async function appel<T>(chemin: string, params: Record<string, string> = {}, sig
   return (await rep.json()) as T;
 }
 
+/** Résumés anglais déjà demandés (vides si TMDB n'en a pas non plus), pour ne pas les redemander. */
+const resumesAnglais = new Map<number, string>();
+const DELAI_REPLI_MS = 4000;
+
+/**
+ * Repli : pour les films sans résumé français, va chercher le résumé anglais de TMDB.
+ * Au mieux : une requête qui échoue laisse simplement le film sans résumé.
+ */
+async function avecResumesAnglais<T extends FilmResume>(films: T[], signal?: AbortSignal): Promise<T[]> {
+  const ids = idsSansResume(films, new Set(resumesAnglais.keys()));
+  if (ids.length === 0) return films;
+  // Délai max : une requête de repli lente ne doit pas bloquer l'affichage de la liste.
+  const delai = AbortSignal.timeout(DELAI_REPLI_MS);
+  const limite = signal ? AbortSignal.any([signal, delai]) : delai;
+  const reponses = await Promise.allSettled(
+    ids.map((id) => appel<TmdbFilm>(`/movie/${id}`, { language: "en-US" }, limite)),
+  );
+  if (signal?.aborted) throw new DOMException("Annulé", "AbortError");
+  reponses.forEach((r, i) => {
+    const id = ids[i];
+    if (r.status === "fulfilled" && id !== undefined) resumesAnglais.set(id, r.value.overview?.trim() ?? "");
+  });
+  return completerResumes(films, resumesAnglais);
+}
+
 export interface PageFilms {
   films: FilmResume[];
   page: number;
@@ -99,12 +125,14 @@ export async function chargerPage(
   if (source.type === "recherche" && !source.requete.trim()) return { films: [], page: 1, totalPages: 0 };
   const { chemin, params } = requeteTmdb(source, page, plateformes);
   const data = await appel<{ results: TmdbFilm[]; page: number; total_pages: number }>(chemin, params, signal);
-  return { films: data.results.map(versFilm), page: data.page, totalPages: data.total_pages };
+  const films = await avecResumesAnglais(data.results.map(versFilm), signal);
+  return { films, page: data.page, totalPages: data.total_pages };
 }
 
 export async function detailsFilm(id: number, signal?: AbortSignal): Promise<FilmDetails | undefined> {
   if (MODE_DEMO || id < 0) return FILMS_DEMO.find((f) => f.id === id);
-  return versFilm(await appel<TmdbFilm>(`/movie/${id}`, {}, signal));
+  const film = versFilm(await appel<TmdbFilm>(`/movie/${id}`, {}, signal));
+  return (await avecResumesAnglais([film], signal))[0];
 }
 
 export async function listeGenres(): Promise<Genre[]> {
@@ -165,7 +193,7 @@ export async function filmsPiste(p: Piste, signal?: AbortSignal): Promise<FilmRe
   if (id < 0) return [];
   const { chemin, params } = requetePiste(p);
   const data = await appel<{ results: TmdbFilm[] }>(chemin, params, signal);
-  return data.results.map(versFilm);
+  return avecResumesAnglais(data.results.map(versFilm), signal);
 }
 
 /** Plateforme telle que renvoyée par TMDB (offres d'un film ou liste des plateformes). */

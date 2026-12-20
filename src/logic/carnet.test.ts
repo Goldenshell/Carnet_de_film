@@ -80,6 +80,10 @@ describe("basculer", () => {
     const r = basculer(undefined, { ...f, dureeMin: 120 } as FilmResume, "vu", 1);
     expect(r?.film).not.toHaveProperty("dureeMin");
   });
+  it("garde la marque « résumé en anglais » dans l'instantané", () => {
+    const r = basculer(undefined, { ...f, resume: "An overview.", resumeEnAnglais: true }, "envie", 1);
+    expect(r?.film.resumeEnAnglais).toBe(true);
+  });
 });
 
 describe("import / export", () => {
@@ -126,6 +130,26 @@ describe("import / export", () => {
     expect(entrees).toHaveLength(1);
     expect(entrees[0]?.note).toBeUndefined();
     expect(ignorees).toBe(3);
+  });
+  it("relit la marque « résumé en anglais » seulement si elle vaut true et qu'il y a un résumé", () => {
+    const entree = (filmId: number, film: Record<string, unknown>) => ({
+      filmId,
+      statut: "envie",
+      majLe: 1,
+      film: { id: filmId, titre: `F${filmId}`, genreIds: [], ...film },
+    });
+    const texte = JSON.stringify({
+      application: "carnet-de-film",
+      version: 2,
+      entrees: [
+        entree(1, { resume: "An overview.", resumeEnAnglais: true }),
+        entree(2, { resume: "Un résumé.", resumeEnAnglais: "oui" }),
+        entree(3, { resumeEnAnglais: true }),
+      ],
+      retraits: [],
+    });
+    const { entrees } = lireImport(texte);
+    expect(entrees.map((x) => x.film.resumeEnAnglais)).toEqual([true, undefined, undefined]);
   });
   it("refuse un fichier qui n'est pas une sauvegarde", () => {
     expect(() => lireImport("pas du json")).toThrow(/JSON valide/);

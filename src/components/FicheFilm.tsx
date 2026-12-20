@@ -23,6 +23,11 @@ export function Affiche({ film, taille = "w342" }: { film: FilmResume; taille?: 
   );
 }
 
+/** Indique que le résumé affiché vient du repli anglais de TMDB. */
+export function MentionLangue({ film }: { film: FilmResume }) {
+  return film.resume && film.resumeEnAnglais ? <p className="note-discrete resume-langue">Résumé en anglais</p> : null;
+}
+
 export function BoutonsStatut({ film, entree }: { film: FilmResume; entree?: EntreeCarnet }) {
   return (
     <div className="statuts" role="group" aria-label={`Statut de ${film.titre}`}>
@@ -95,6 +100,7 @@ export function FicheFilm({ film, entree, genres, onOuvrir }: Props) {
           </ul>
         )}
         {film.resume && <p className="fiche-resume">{film.resume}</p>}
+        <MentionLangue film={film} />
         <div className="fiche-actions">
           <BoutonsStatut film={film} entree={entree} />
           {entree?.statut === "vu" && <Etoiles entree={entree} />}

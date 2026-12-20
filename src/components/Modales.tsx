@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Disponibilite, EntreeCarnet, FilmDetails, FilmResume, Plateforme } from "../types";
 import { detailsFilm, MODE_DEMO } from "../api/tmdb";
 import { estAnnulation } from "../logic/erreurs";
-import { Affiche, BoutonsStatut, Etoiles } from "./FicheFilm";
+import { fusionnerDetails } from "../logic/resumes";
+import { Affiche, BoutonsStatut, Etoiles, MentionLangue } from "./FicheFilm";
 import { useDisponibilite, type EtatOffres } from "../hooks/useOffres";
 import { LogoPlateforme, MentionJustWatch } from "./Plateformes";
 
@@ -109,7 +110,7 @@ export function ModaleDetails({
     return () => ctrl.abort();
   }, [film.id]);
 
-  const f: FilmDetails = { ...film, ...details };
+  const f: FilmDetails = fusionnerDetails(film, details);
   const duree = f.dureeMin ?? dispo?.dureeMin;
   return (
     <Modale titre={f.titre} onFermer={onFermer}>
@@ -124,6 +125,7 @@ export function ModaleDetails({
             {f.genreIds.map((id) => genres.get(id) && <li key={id}>{genres.get(id)}</li>)}
           </ul>
           <p>{f.resume ?? "Pas de résumé disponible."}</p>
+          <MentionLangue film={f} />
           {erreur && <p className="note-discrete">Détails complémentaires indisponibles pour le moment.</p>}
           <BoutonsStatut film={film} entree={entree} />
           {entree?.statut === "vu" && <Etoiles entree={entree} />}

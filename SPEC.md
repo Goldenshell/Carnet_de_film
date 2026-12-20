@@ -130,6 +130,7 @@ interface FilmResume {
   affiche?: string;      // poster_path
   genreIds: number[];
   resume?: string;
+  resumeEnAnglais?: true; // résumé repris de TMDB en anglais faute de version française
 }
 
 interface EntreeCarnet {

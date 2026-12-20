@@ -50,8 +50,8 @@ export function compterParStatut(entrees: EntreeCarnet[]): Record<FiltreStatut, 
 
 /** Garde uniquement les champs de FilmResume (pas la durée, etc.) pour l'instantané. */
 export function instantane(f: FilmResume): FilmResume {
-  const { id, titre, titreOriginal, annee, affiche, genreIds, resume } = f;
-  return { id, titre, titreOriginal, annee, affiche, genreIds: [...genreIds], resume };
+  const { id, titre, titreOriginal, annee, affiche, genreIds, resume, resumeEnAnglais } = f;
+  return { id, titre, titreOriginal, annee, affiche, genreIds: [...genreIds], resume, resumeEnAnglais };
 }
 
 /**
@@ -95,6 +95,7 @@ function valider(e: unknown): EntreeCarnet | null {
       affiche: typeof film.affiche === "string" ? film.affiche : undefined,
       genreIds,
       resume: typeof film.resume === "string" ? film.resume : undefined,
+      resumeEnAnglais: typeof film.resume === "string" && film.resumeEnAnglais === true ? true : undefined,
     }),
   };
   if (entree.statut === "vu" && estNote(x.note)) entree.note = x.note;

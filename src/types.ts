@@ -17,6 +17,8 @@ export interface FilmResume {
   affiche?: string;
   genreIds: number[];
   resume?: string;
+  /** Le résumé vient du repli anglais de TMDB (pas de résumé français). */
+  resumeEnAnglais?: true;
 }
 
 export interface FilmDetails extends FilmResume {

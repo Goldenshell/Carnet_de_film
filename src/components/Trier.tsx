@@ -17,7 +17,7 @@ import {
 import { db, poserStatut, restaurerEntree } from "../db";
 import { useAnalyseCaracteristiques } from "../hooks/useAnalyseCaracteristiques";
 import { useRaccourcisTri } from "../hooks/useRaccourcisTri";
-import { Affiche, Etoiles, LIBELLES } from "./FicheFilm";
+import { Affiche, Etoiles, LIBELLES, MentionLangue } from "./FicheFilm";
 import { CaseDispo, raisonSansDispo } from "./Plateformes";
 
 const LIBELLE_ACTION: Record<ActionTri, { icone: string; texte: string }> = {
@@ -329,6 +329,7 @@ export function Trier({ parId, genres, onOuvrir, onRefaireDemarrage, dernier: de
             )}
             {pourToi && explications.has(courant.id) && <p className="explication">✨ {explications.get(courant.id)}</p>}
             <p className="carte-tri-resume">{courant.resume ?? "Pas de résumé disponible."}</p>
+            <MentionLangue film={courant} />
             <div className="actions-tri" role="group" aria-label={`Trier ${courant.titre}`}>
               {ACTIONS_TRI.map((a) => (
                 <button
